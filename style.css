@@ -1,9 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Orbitron:wght@500;600;700;800&display=swap');
 
 /* =====================================================
-   GENIUS IA V3.1 — DESIGN PROFESSIONNEL
+   GENIUS IA V3.2 — DESIGN PROFESSIONNEL
    Créateur officiel : MARUCE SOLDADO 🇬🇳
    Slogan : LE FUTUR COMMENCE AVEC NOUS.
+   Compatible avec FRONTEND V3.0.0
 ===================================================== */
 
 :root {
@@ -59,11 +60,14 @@ html {
 body {
     min-height: 100vh;
     min-height: 100dvh;
+
     background:
         radial-gradient(ellipse at 50% -20%,rgba(40,124,255,.09),transparent 55%),
         var(--bg);
+
     color: var(--white);
     font-family: 'Inter',sans-serif;
+
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
 }
@@ -136,9 +140,11 @@ button:active:not(:disabled) {
 .auth-screen {
     min-height: 100vh;
     min-height: 100dvh;
+
     display: flex;
     align-items: center;
     justify-content: center;
+
     padding: 25px 15px;
 
     background:
@@ -150,6 +156,7 @@ button:active:not(:disabled) {
 .auth-card {
     width: 100%;
     max-width: 440px;
+
     padding: 36px;
 
     background: rgba(11,16,26,.96);
@@ -178,6 +185,7 @@ button:active:not(:disabled) {
 .auth-logo {
     width: 68px;
     height: 68px;
+
     margin: 0 auto 17px;
 
     display: grid;
@@ -195,6 +203,7 @@ button:active:not(:disabled) {
 
 .auth-card > h1 {
     text-align: center;
+
     font-family: 'Orbitron',sans-serif;
     font-size: 25px;
     letter-spacing: 1px;
@@ -207,7 +216,9 @@ button:active:not(:disabled) {
 
 .auth-subtitle {
     text-align: center;
+
     margin: 10px 0 28px;
+
     color: var(--muted);
     font-size: 12px;
     line-height: 1.6;
@@ -228,11 +239,11 @@ button:active:not(:disabled) {
 
 .auth-tab {
     padding: 12px;
+
     border-radius: 10px;
-
     background: transparent;
-    color: var(--muted);
 
+    color: var(--muted);
     font-size: 13px;
     font-weight: 700;
 }
@@ -240,6 +251,7 @@ button:active:not(:disabled) {
 .auth-tab.active {
     color: white;
     background: var(--gradient);
+
     box-shadow: 0 5px 20px rgba(40,124,255,.25);
 }
 
@@ -252,12 +264,15 @@ button:active:not(:disabled) {
     color: var(--muted);
     font-size: 12px;
     line-height: 1.7;
+
     margin-bottom: 20px;
 }
 
 .auth-card label {
     display: block;
+
     margin: 15px 0 8px;
+
     color: #c7d5e9;
     font-size: 12px;
     font-weight: 600;
@@ -266,6 +281,7 @@ button:active:not(:disabled) {
 .auth-card input {
     width: 100%;
     height: 49px;
+
     padding: 0 14px;
 
     background: #070b12;
@@ -291,6 +307,7 @@ button:active:not(:disabled) {
 .auth-submit {
     width: 100%;
     min-height: 50px;
+
     margin-top: 25px;
 
     border-radius: 11px;
@@ -312,6 +329,7 @@ button:active:not(:disabled) {
     margin-top: 16px;
 
     text-align: center;
+
     font-size: 12px;
     line-height: 1.6;
 
@@ -328,6 +346,7 @@ button:active:not(:disabled) {
 
 .auth-footer {
     text-align: center;
+
     padding-top: 18px;
     margin-top: 5px;
 
@@ -344,8 +363,10 @@ button:active:not(:disabled) {
 
 .app {
     display: flex;
+
     min-height: 100vh;
     min-height: 100dvh;
+
     background: var(--bg);
 }
 
@@ -356,6 +377,7 @@ button:active:not(:disabled) {
 .sidebar {
     position: fixed;
     z-index: 30;
+
     left: 0;
     top: 0;
 
@@ -390,6 +412,7 @@ button:active:not(:disabled) {
 .brand-icon {
     width: 46px;
     height: 46px;
+
     flex-shrink: 0;
 
     display: grid;
@@ -412,6 +435,7 @@ button:active:not(:disabled) {
 
 .brand small {
     display: block;
+
     margin-top: 5px;
 
     color: var(--muted);
@@ -421,6 +445,7 @@ button:active:not(:disabled) {
 
 .new-chat {
     width: 100%;
+
     padding: 14px;
     margin-bottom: 30px;
 
@@ -431,6 +456,7 @@ button:active:not(:disabled) {
     font-weight: 800;
 
     box-shadow: 0 5px 20px rgba(40,124,255,.2);
+
     flex-shrink: 0;
 }
 
@@ -452,11 +478,13 @@ button:active:not(:disabled) {
     display: flex;
     flex-direction: column;
     gap: 6px;
+
     flex-shrink: 0;
 }
 
 .nav-item {
     width: 100%;
+
     padding: 13px;
 
     display: flex;
@@ -466,6 +494,7 @@ button:active:not(:disabled) {
     background: transparent;
 
     color: #a6b3c7;
+
     text-align: left;
     font-size: 13px;
 }
@@ -484,6 +513,7 @@ button:active:not(:disabled) {
 .sidebar-bottom {
     margin-top: auto;
     padding-top: 20px;
+
     flex-shrink: 0;
 }
 
@@ -526,6 +556,7 @@ button:active:not(:disabled) {
 .avatar {
     width: 39px;
     height: 39px;
+
     flex-shrink: 0;
 
     display: grid;
@@ -545,6 +576,7 @@ button:active:not(:disabled) {
 
 .user-profile small {
     display: block;
+
     margin-top: 4px;
 
     color: var(--muted);
@@ -573,6 +605,7 @@ button:active:not(:disabled) {
 .history-search {
     width: 100%;
     height: 41px;
+
     padding: 0 12px;
     margin-bottom: 12px;
 
@@ -582,6 +615,7 @@ button:active:not(:disabled) {
     background: #070b12;
     color: white;
     font-size: 11px;
+
     outline: none;
 }
 
@@ -602,12 +636,16 @@ button:active:not(:disabled) {
     overflow-y: auto;
 }
 
-.history-item {
+.history-item,
+.conversation-item {
     display: flex;
     align-items: center;
     gap: 7px;
 
+    width: 100%;
+
     padding: 10px;
+
     border-radius: 9px;
 
     background: transparent;
@@ -618,7 +656,9 @@ button:active:not(:disabled) {
 }
 
 .history-item:hover,
-.history-item.active {
+.history-item.active,
+.conversation-item:hover,
+.conversation-item.active {
     background: rgba(40,124,255,.13);
     color: #69baff;
 }
@@ -635,10 +675,12 @@ button:active:not(:disabled) {
 .history-item-actions {
     display: flex;
     gap: 3px;
+
     flex-shrink: 0;
 }
 
-.history-item-actions button {
+.history-item-actions button,
+.delete-conversation {
     width: 25px;
     height: 25px;
 
@@ -654,7 +696,18 @@ button:active:not(:disabled) {
     color: white;
 }
 
-.history-empty {
+.delete-conversation {
+    flex-shrink: 0;
+    color: #ff8797;
+}
+
+.delete-conversation:hover {
+    background: rgba(255,101,122,.18);
+    color: #ff657a;
+}
+
+.history-empty,
+.empty-history {
     padding: 12px;
 
     color: var(--muted);
@@ -668,6 +721,7 @@ button:active:not(:disabled) {
 
 .main {
     width: calc(100% - 270px);
+
     min-height: 100vh;
     min-height: 100dvh;
 
@@ -685,6 +739,7 @@ button:active:not(:disabled) {
     z-index: 15;
 
     min-height: 70px;
+
     padding: 0 30px;
 
     display: flex;
@@ -754,13 +809,16 @@ button:active:not(:disabled) {
 
 .welcome {
     width: min(950px,95%);
+
     margin: auto;
     padding: 55px 20px 30px;
+
     text-align: center;
 }
 
 .welcome-badge {
     display: inline-block;
+
     padding: 10px 17px;
 
     border: 1px solid rgba(40,124,255,.3);
@@ -779,6 +837,7 @@ button:active:not(:disabled) {
 
     width: 100px;
     height: 100px;
+
     margin: 37px auto 28px;
 
     display: grid;
@@ -836,13 +895,16 @@ button:active:not(:disabled) {
     display: block;
 
     background: linear-gradient(90deg,#398bff,#00d5ff);
+
     -webkit-background-clip: text;
     background-clip: text;
+
     color: transparent;
 }
 
 .welcome-description {
     max-width: 550px;
+
     margin: 16px auto 35px;
 
     color: var(--muted);
@@ -858,11 +920,13 @@ button:active:not(:disabled) {
     display: grid;
     grid-template-columns: repeat(4,1fr);
     gap: 13px;
+
     margin-top: 35px;
 }
 
 .suggestion {
     min-height: 135px;
+
     padding: 18px 14px;
 
     text-align: left;
@@ -876,6 +940,7 @@ button:active:not(:disabled) {
 
 .suggestion:hover {
     transform: translateY(-5px);
+
     border-color: rgba(40,124,255,.6);
     background: #121e31;
 
@@ -884,13 +949,17 @@ button:active:not(:disabled) {
 
 .suggestion span {
     display: block;
+
     margin-bottom: 14px;
+
     font-size: 23px;
 }
 
 .suggestion strong {
     display: block;
+
     margin-bottom: 7px;
+
     font-size: 12px;
 }
 
@@ -901,22 +970,36 @@ button:active:not(:disabled) {
 }
 
 /* =====================================================
-   CHAT
+   CHAT — CORRECTION IMPORTANTE
 ===================================================== */
 
+/*
+   IMPORTANT :
+   display:flex permet à la discussion de s'afficher.
+   L'attribut hidden reste géré par JavaScript.
+*/
+
 .chat-area {
-    display: none;
+    display: flex;
+
     flex: 1;
+    flex-direction: column;
 
     width: 100%;
+
     padding: 30px 20px;
 
     background: var(--bg);
 }
 
+.chat-area[hidden] {
+    display: none !important;
+}
+
 .messages {
     width: 100%;
     max-width: 850px;
+
     margin: 0 auto;
 }
 
@@ -962,6 +1045,7 @@ button:active:not(:disabled) {
     margin-top: 9px;
 
     color: #dce6f4;
+
     font-size: 14px;
     line-height: 1.85;
 
@@ -971,6 +1055,7 @@ button:active:not(:disabled) {
 
 .message-content pre {
     max-width: 100%;
+
     margin-top: 13px;
     padding: 16px;
 
@@ -1012,8 +1097,11 @@ button:active:not(:disabled) {
 
 .message-content table {
     width: 100%;
+
     margin-top: 12px;
+
     border-collapse: collapse;
+
     display: block;
     overflow-x: auto;
 }
@@ -1021,12 +1109,85 @@ button:active:not(:disabled) {
 .message-content th,
 .message-content td {
     padding: 10px;
+
     border: 1px solid var(--border);
+
     text-align: left;
 }
 
 .message-content th {
     background: var(--panel2);
+}
+
+/* Actions des messages */
+
+.message-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+
+    margin-top: 12px;
+}
+
+.message-actions button,
+.copy-answer {
+    padding: 7px 10px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: #111c2c;
+    color: #9eb7d5;
+
+    font-size: 11px;
+}
+
+.message-actions button:hover,
+.copy-answer:hover {
+    border-color: var(--blue);
+    background: rgba(40,124,255,.15);
+    color: white;
+}
+
+/* Animation de réflexion */
+
+.thinking-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+
+    padding: 12px 0;
+}
+
+.thinking-dots span {
+    width: 7px;
+    height: 7px;
+
+    border-radius: 50%;
+    background: var(--cyan);
+
+    animation: thinkingPulse 1.2s infinite ease-in-out;
+}
+
+.thinking-dots span:nth-child(2) {
+    animation-delay: .15s;
+}
+
+.thinking-dots span:nth-child(3) {
+    animation-delay: .3s;
+}
+
+@keyframes thinkingPulse {
+    0%,80%,100% {
+        opacity: .3;
+        transform: translateY(0);
+    }
+
+    40% {
+        opacity: 1;
+        transform: translateY(-5px);
+    }
 }
 
 /* =====================================================
@@ -1038,10 +1199,12 @@ button:active:not(:disabled) {
 .settings-page,
 .admin-page {
     width: min(950px,94%);
+
     margin: 0 auto;
     padding: 45px 20px;
 
     flex: 1;
+
     background: var(--bg);
 }
 
@@ -1051,6 +1214,7 @@ button:active:not(:disabled) {
 
 .page-heading h1 {
     margin-bottom: 10px;
+
     font-size: clamp(23px,4vw,33px);
     font-weight: 900;
 }
@@ -1071,6 +1235,7 @@ button:active:not(:disabled) {
 
 .tool-card {
     min-height: 145px;
+
     padding: 22px;
 
     text-align: left;
@@ -1084,19 +1249,25 @@ button:active:not(:disabled) {
 
 .tool-card:hover {
     transform: translateY(-4px);
+
     border-color: var(--blue);
+
     box-shadow: 0 12px 30px rgba(0,0,0,.25);
 }
 
 .tool-card span {
     display: block;
+
     margin-bottom: 15px;
+
     font-size: 28px;
 }
 
 .tool-card strong {
     display: block;
+
     margin-bottom: 8px;
+
     font-size: 14px;
 }
 
@@ -1118,6 +1289,43 @@ button:active:not(:disabled) {
     color: var(--muted);
     font-size: 13px;
     line-height: 1.8;
+}
+
+.library-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 14px;
+}
+
+.library-item {
+    min-width: 0;
+
+    padding: 18px;
+
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+
+    overflow-wrap: anywhere;
+    transition: .2s ease;
+}
+
+.library-item:hover {
+    border-color: rgba(40,124,255,.5);
+    transform: translateY(-2px);
+}
+
+.library-item h3,
+.library-item strong {
+    margin-bottom: 8px;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.library-item p {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
 }
 
 /* PARAMÈTRES */
@@ -1148,6 +1356,7 @@ button:active:not(:disabled) {
 
 .settings-card label {
     display: block;
+
     margin: 15px 0 8px;
 
     color: #c7d5e9;
@@ -1157,8 +1366,10 @@ button:active:not(:disabled) {
 
 .settings-card input {
     display: block;
+
     width: 100%;
     height: 47px;
+
     padding: 0 13px;
 
     background: #070b12;
@@ -1187,6 +1398,7 @@ button:active:not(:disabled) {
 #profileMessage,
 #passwordMessage {
     margin-top: 13px;
+
     font-size: 12px;
     line-height: 1.6;
 }
@@ -1205,12 +1417,51 @@ button:active:not(:disabled) {
     line-height: 1.8;
 }
 
+.admin-stats {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 13px;
+
+    margin-bottom: 22px;
+}
+
+.admin-stats > *,
+.admin-stat {
+    min-width: 0;
+
+    padding: 18px;
+
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.admin-stats strong,
+.admin-stat strong {
+    display: block;
+
+    color: var(--cyan);
+    font-size: 23px;
+    font-weight: 900;
+}
+
+.admin-stats small,
+.admin-stat small {
+    display: block;
+
+    margin-top: 7px;
+
+    color: var(--muted);
+    font-size: 11px;
+}
+
 /* =====================================================
    ZONE DE SAISIE
 ===================================================== */
 
 .composer {
     width: min(870px,92%);
+
     margin: 0 auto;
     padding: 20px 0 18px;
 
@@ -1234,6 +1485,7 @@ button:active:not(:disabled) {
 
 .input-box textarea {
     display: block;
+
     width: 100%;
     min-height: 45px;
     max-height: 160px;
@@ -1245,6 +1497,7 @@ button:active:not(:disabled) {
     outline: none;
 
     color: white;
+
     font-size: 14px;
     line-height: 1.7;
 }
@@ -1257,6 +1510,7 @@ button:active:not(:disabled) {
     display: flex;
     align-items: center;
     justify-content: space-between;
+
     margin-top: 10px;
 }
 
@@ -1433,6 +1687,7 @@ button:active:not(:disabled) {
 
     .sidebar {
         width: min(285px,85vw);
+
         padding: 20px 17px;
 
         transform: translateX(-100%);
@@ -1453,6 +1708,7 @@ button:active:not(:disabled) {
 
     .topbar {
         min-height: 62px;
+
         padding: 0 15px;
         gap: 12px;
     }
@@ -1561,6 +1817,14 @@ button:active:not(:disabled) {
     .disclaimer {
         font-size: 9px;
     }
+
+    .library-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-stats {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+    }
 }
 
 /* =====================================================
@@ -1595,6 +1859,10 @@ button:active:not(:disabled) {
 
     .input-actions {
         gap: 8px;
+    }
+
+    .admin-stats {
+        grid-template-columns: 1fr;
     }
 }
 
