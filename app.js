@@ -1,3573 +1,2065 @@
-/* =========================================================
-   GENIUS IA V2.5.1
-   AUTHENTIFICATION + CHAT IA + HISTORIQUE
-   PROFIL + PARAMÈTRES + ADMINISTRATION
-   CHAT MARKDOWN + SYNCHRONISATION
-   Créateur : MARUCE SOLDADO 🇬🇳
-========================================================= */
-
 "use strict";
 
 /* =========================================================
-   CONFIGURATION
+   GENIUS IA — FRONTEND V3.0.0
+   Créateur : MARUCE SOLDADO 🇬🇳
+   Slogan : Le futur commence avec nous.
+   Compatible avec BACKEND V2.7.0
 ========================================================= */
 
 const APP_NAME = "GENIUS IA";
-const APP_VERSION = "2.5.1";
+const APP_VERSION = "3.0.0";
 
 const API_BASE_URL = "https://genius-ia-sand.vercel.app";
 
-const CHAT_ENDPOINT = `${API_BASE_URL}/api/chat`;
-const LOGIN_ENDPOINT = `${API_BASE_URL}/api/auth/login`;
-const REGISTER_ENDPOINT = `${API_BASE_URL}/api/auth/register`;
-const PROFILE_ENDPOINT = `${API_BASE_URL}/api/auth/me`;
-const UPDATE_PROFILE_ENDPOINT = `${API_BASE_URL}/api/profile`;
-const PASSWORD_ENDPOINT = `${API_BASE_URL}/api/auth/password`;
-
-const CONVERSATIONS_ENDPOINT = `${API_BASE_URL}/api/conversations`;
-
-const ADMIN_DASHBOARD_ENDPOINT =
-    `${API_BASE_URL}/api/admin/dashboard`;
-
-const ADMIN_USERS_ENDPOINT =
-    `${API_BASE_URL}/api/admin/users`;
-
-const TOKEN_KEY = "genius_ia_token";
-const USER_KEY = "genius_ia_user";
-const ACTIVE_KEY = "genius_ia_active_v1";
-
-let STORAGE_KEY = null;
-
-let currentUser = null;
-let conversations = [];
-let activeConversation = null;
-
-let isSending = false;
-let eventsAttached = false;
-let historySearchTimer = null;
-
+const STORAGE = {
+    token: "genius_token",
+    user: "genius_user",
+    conversations: "genius_conversations",
+    activeConversation: "genius_active_conversation"
+};
 
 /* =========================================================
-   ÉLÉMENTS HTML
+   STOCKAGE ET MIGRATION DES ANCIENNES DONNÉES
 ========================================================= */
 
-const authScreen = document.getElementById("authScreen");
-const mainApp = document.getElementById("mainApp");
+function readStorage(key, fallback) {
+    try {
+        const value = localStorage.getItem(key);
+        return value ? JSON.parse(value) : fallback;
+    } catch {
+        return fallback;
+    }
+}
 
-const loginForm = document.getElementById("loginForm");
-const registerForm = document.getElementById("registerForm");
+function getFirstStoredValue(keys, fallback = null) {
+    for (const key of keys) {
+        const value = localStorage.getItem(key);
 
-const loginTab = document.getElementById("loginTab");
-const registerTab = document.getElementById("registerTab");
+        if (value !== null) {
+            return value;
+        }
+    }
 
-const authMessage = document.getElementById("authMessage");
+    return fallback;
+}
 
-const welcome = document.getElementById("welcome");
-const chatArea = document.getElementById("chatArea");
-const messages = document.getElementById("messages");
+function migrateStorage() {
+    const oldToken = getFirstStoredValue([
+        STORAGE.token,
+        "genius_ia_token"
+    ]);
 
-const userInput = document.getElementById("userInput");
-const sendButton = document.getElementById("sendButton");
+    const oldUser = getFirstStoredValue([
+        STORAGE.user,
+        "genius_ia_user"
+    ]);
 
-const newChatButton = document.getElementById("newChat");
-const mobileMenu = document.getElementById("mobileMenu");
-const sidebar = document.getElementById("sidebar");
+    const oldActive = getFirstStoredValue([
+        STORAGE.activeConversation,
+        "genius_ia_active_v1"
+    ]);
 
-const historyButton = document.getElementById("historyButton");
-const logoutButton = document.getElementById("logoutButton");
+    if (oldToken) {
+        localStorage.setItem(STORAGE.token, oldToken);
+    }
 
-const userNameElement = document.getElementById("userName");
-const userPhoneElement = document.getElementById("userPhone");
-const userAvatar = document.getElementById("userAvatar");
+    if (oldUser) {
+        localStorage.setItem(STORAGE.user, oldUser);
+    }
 
+    if (oldActive) {
+        localStorage.setItem(STORAGE.activeConversation, oldActive);
+    }
+
+    let conversations = readStorage(
+        STORAGE.conversations,
+        null
+    );
+
+    if (!Array.isArray(conversations)) {
+        conversations = [];
+    }
+
+    if (conversations.length === 0) {
+        const oldUserData = readStorage(
+            "genius_ia_user",
+            null
+        );
+
+        const userId =
+            oldUserData?.id ||
+            oldUserData?.user?.id ||
+            "default";
+
+        const oldConversations = readStorage(
+            `genius_ia_conversations_${userId}`,
+            []
+        );
+
+        if (Array.isArray(oldConversations)) {
+            conversations = oldConversations;
+        }
+    }
+
+    localStorage.setItem(
+        STORAGE.conversations,
+        JSON.stringify(conversations)
+    );
+}
+
+migrateStorage();
 
 /* =========================================================
-   STYLES
+   ÉTAT DE L'APPLICATION
 ========================================================= */
 
-function injectGeniusStyles() {
+const state = {
+    token: localStorage.getItem(STORAGE.token) || "",
 
-    if (document.getElementById("genius-v24-styles")) return;
+    user: readStorage(STORAGE.user, null),
 
-    const style = document.createElement("style");
+    conversations: readStorage(
+        STORAGE.conversations,
+        []
+    ),
 
-    style.id = "genius-v24-styles";
+    activeConversation:
+        localStorage.getItem(STORAGE.activeConversation) || null,
 
-    style.textContent = `
+    messages: [],
 
-        .genius-panel {
-            position: fixed;
-            inset: 0;
-            z-index: 9999;
-            background: rgba(3, 8, 18, .96);
-            backdrop-filter: blur(14px);
-            overflow-y: auto;
-            padding: 24px;
-        }
+    loading: false,
 
-        .genius-panel-inner {
-            width: 100%;
-            max-width: 950px;
-            margin: 25px auto;
-            background: #0d1728;
-            border: 1px solid rgba(37,133,255,.25);
-            border-radius: 18px;
-            padding: 24px;
-            color: #fff;
-        }
+    currentPage: "home",
 
-        .genius-panel-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 15px;
-            margin-bottom: 25px;
-            flex-wrap: wrap;
-        }
-
-        .genius-panel-header h2 {
-            margin: 0;
-            font-size: 23px;
-        }
-
-        .genius-close {
-            border: 0;
-            border-radius: 9px;
-            padding: 10px 15px;
-            background: #1b2b43;
-            color: white;
-            cursor: pointer;
-        }
-
-        .genius-input {
-            width: 100%;
-            box-sizing: border-box;
-            padding: 13px;
-            margin: 7px 0 15px;
-            background: #07111f;
-            color: white;
-            border: 1px solid #263c5c;
-            border-radius: 9px;
-            outline: none;
-        }
-
-        .genius-label {
-            display: block;
-            color: #aebed3;
-            font-size: 13px;
-            margin-top: 10px;
-        }
-
-        .genius-button {
-            border: 0;
-            border-radius: 9px;
-            padding: 11px 16px;
-            background: #2585ff;
-            color: white;
-            font-weight: 700;
-            cursor: pointer;
-            margin: 4px;
-        }
-
-        .genius-button.secondary {
-            background: #1b2b43;
-        }
-
-        .genius-button.danger {
-            background: #b92e45;
-        }
-
-        .genius-button:disabled {
-            opacity: .5;
-            cursor: not-allowed;
-        }
-
-        .genius-card {
-            background: #101f34;
-            border: 1px solid #203955;
-            border-radius: 12px;
-            padding: 17px;
-            margin: 12px 0;
-        }
-
-        .genius-card h3 {
-            margin: 0 0 8px;
-            font-size: 16px;
-        }
-
-        .genius-card p {
-            color: #a9bad0;
-            font-size: 13px;
-            overflow-wrap: anywhere;
-        }
-
-        .genius-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 5px;
-            margin-top: 12px;
-        }
-
-        .genius-stat-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
-        }
-
-        .genius-stat {
-            background: #101f34;
-            border: 1px solid #203955;
-            padding: 17px;
-            border-radius: 12px;
-        }
-
-        .genius-stat strong {
-            display: block;
-            font-size: 25px;
-            color: #36a0ff;
-            margin-top: 8px;
-        }
-
-        .genius-empty {
-            padding: 35px 15px;
-            text-align: center;
-            color: #a9bad0;
-        }
-
-        .genius-status {
-            color: #36d995;
-            font-size: 12px;
-        }
-
-        .genius-status.off {
-            color: #ff6878;
-        }
-
-        .genius-panel-message {
-            color: #36d995;
-            margin: 10px 0;
-            font-size: 13px;
-        }
-
-        .genius-panel-message.error {
-            color: #ff6878;
-        }
-
-        .genius-panel-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-        }
-
-        @media(max-width:650px) {
-
-            .genius-panel {
-                padding: 10px;
-            }
-
-            .genius-panel-inner {
-                margin: 5px auto;
-                padding: 16px;
-            }
-
-            .genius-stat-grid {
-                grid-template-columns: repeat(2, 1fr);
-            }
-
-        }
-
-    `;
-
-    document.head.appendChild(style);
-}
-
+    isAdmin: false
+};
 
 /* =========================================================
-   STYLES CHAT V2.5
+   OUTILS
 ========================================================= */
 
-function injectGeniusChatStyles() {
-
-    if (document.getElementById("genius-v25-chat-styles")) return;
-
-    const style = document.createElement("style");
-
-    style.id = "genius-v25-chat-styles";
-
-    style.textContent = `
-
-        #messages {
-            background: #000000 !important;
-        }
-
-        .user-message,
-        .assistant-message {
-            margin: 20px 0;
-            animation: geniusMessageIn .3s ease;
-        }
-
-        .user-message .message-content,
-        .assistant-message .message-content {
-            background: #0c1422;
-            border: 1px solid #1c2b40;
-            border-radius: 15px;
-            padding: 16px;
-            color: #ffffff;
-            max-width: 100%;
-            overflow-wrap: anywhere;
-        }
-
-        .user-message .message-content {
-            background: #10233c;
-            border-color: #2585ff;
-        }
-
-        .message-content strong {
-            display: block;
-            color: #36a0ff;
-            margin-bottom: 10px;
-            font-size: 12px;
-            letter-spacing: 1px;
-        }
-
-        .message-content p {
-            color: #ffffff;
-            line-height: 1.8;
-            margin: 0;
-            overflow-wrap: anywhere;
-        }
-
-        .message-content pre {
-            overflow-x: auto;
-            max-width: 100%;
-        }
-
-        .message-content code {
-            overflow-wrap: anywhere;
-        }
-
-        .genius-message-actions {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-            margin-top: 12px;
-        }
-
-        .genius-message-actions button {
-            background: #101d30;
-            color: #b9d5f5;
-            border: 1px solid #263d5c;
-            border-radius: 8px;
-            padding: 7px 12px;
-            font-size: 12px;
-            cursor: pointer;
-            transition: .2s;
-        }
-
-        .genius-message-actions button:hover {
-            background: #2585ff;
-            color: white;
-            border-color: #2585ff;
-        }
-
-        .genius-message-actions button:disabled {
-            opacity: .5;
-            cursor: not-allowed;
-        }
-
-        .genius-code-block {
-            background: #050a12;
-            border: 1px solid #263d5c;
-            border-radius: 10px;
-            padding: 14px;
-            overflow-x: auto;
-            margin: 12px 0;
-            color: #80d5ff;
-            white-space: pre;
-        }
-
-        .genius-thinking-dots {
-            display: flex;
-            gap: 5px;
-            padding: 10px 0;
-        }
-
-        .genius-thinking-dots span {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #2585ff;
-            animation: geniusThinking 1s infinite ease-in-out;
-        }
-
-        .genius-thinking-dots span:nth-child(2) {
-            animation-delay: .15s;
-        }
-
-        .genius-thinking-dots span:nth-child(3) {
-            animation-delay: .3s;
-        }
-
-        @keyframes geniusThinking {
-            0%, 80%, 100% {
-                transform: translateY(0);
-                opacity: .4;
-            }
-            40% {
-                transform: translateY(-7px);
-                opacity: 1;
-            }
-        }
-
-        @keyframes geniusMessageIn {
-            from {
-                opacity: 0;
-                transform: translateY(8px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        @media(max-width:650px) {
-            .genius-message-actions button {
-                padding: 8px 10px;
-            }
-
-            .message-content {
-                max-width: 100%;
-            }
-        }
-
-    `;
-
-    document.head.appendChild(style);
+function $(selector) {
+    return document.querySelector(selector);
 }
-
-
-/* =========================================================
-   OUTILS GÉNÉRAUX
-========================================================= */
-
-function getToken() {
-    return localStorage.getItem(TOKEN_KEY);
-}
-
-
-function getUserStorageKey(userId) {
-    return `genius_ia_conversations_${userId}`;
-}
-
-
-function showAuthMessage(message, type = "error") {
-
-    if (!authMessage) return;
-
-    authMessage.textContent = message;
-    authMessage.className = `auth-message ${type}`;
-}
-
-
-function setButtonLoading(button, loading, normalText) {
-
-    if (!button) return;
-
-    button.disabled = loading;
-
-    button.textContent = loading
-        ? "Patientez..."
-        : normalText;
-}
-
-
-function generateID() {
-
-    return "genius_" +
-        Date.now() +
-        "_" +
-        Math.random().toString(36).substring(2, 9);
-}
-
-
-function getConversationTitle(text) {
-
-    const cleanText = String(text || "").trim();
-
-    if (!cleanText) return "Nouvelle conversation";
-
-    return cleanText.length > 45
-        ? cleanText.substring(0, 45) + "..."
-        : cleanText;
-}
-
-
-function normalizeConversation(conversation) {
-
-    return {
-
-        id: conversation.id,
-
-        title: conversation.title || "Nouvelle conversation",
-
-        messages: Array.isArray(conversation.messages)
-            ? conversation.messages
-            : [],
-
-        createdAt:
-            conversation.created_at ||
-            conversation.createdAt ||
-            new Date().toISOString(),
-
-        updatedAt:
-            conversation.updated_at ||
-            conversation.updatedAt ||
-            new Date().toISOString(),
-
-        isLocal: Boolean(conversation.isLocal)
-
-    };
-}
-
 
 function escapeHTML(value) {
-
-    return String(value ?? "").replace(/[&<>"']/g, character => {
-
-        const entities = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        };
-
-        return entities[character];
-
-    });
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
 }
 
+function saveState() {
+    localStorage.setItem(
+        STORAGE.conversations,
+        JSON.stringify(state.conversations)
+    );
 
-function formatDate(value) {
-
-    if (!value) return "";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "";
-
-    return date.toLocaleString("fr-FR", {
-
-        dateStyle: "medium",
-        timeStyle: "short"
-
-    });
+    if (state.activeConversation) {
+        localStorage.setItem(
+            STORAGE.activeConversation,
+            state.activeConversation
+        );
+    } else {
+        localStorage.removeItem(STORAGE.activeConversation);
+    }
 }
 
+function saveSession() {
+    if (state.token) {
+        localStorage.setItem(STORAGE.token, state.token);
+    }
 
-function closeSidebar() {
-    sidebar?.classList.remove("open");
+    if (state.user) {
+        localStorage.setItem(
+            STORAGE.user,
+            JSON.stringify(state.user)
+        );
+    }
 }
 
+function getHeaders(json = true) {
+    const headers = {};
+
+    if (json) {
+        headers["Content-Type"] = "application/json";
+    }
+
+    if (state.token) {
+        headers.Authorization = `Bearer ${state.token}`;
+    }
+
+    return headers;
+}
 
 /* =========================================================
-   REQUÊTES API
+   COMMUNICATION AVEC LE BACKEND
 ========================================================= */
 
-async function apiRequest(url, options = {}) {
-
-    const headers = {
-
-        Accept: "application/json",
-
-        ...(options.headers || {})
-
-    };
-
-    if (options.body !== undefined && !headers["Content-Type"]) {
-
-        headers["Content-Type"] = "application/json";
-
-    }
-
-    const token = getToken();
-
-    if (token) {
-        headers.Authorization = `Bearer ${token}`;
-    }
-
+async function apiRequest(endpoint, options = {}) {
     let response;
 
     try {
+        response = await fetch(
+            `${API_BASE_URL}${endpoint}`,
+            {
+                ...options,
 
-        response = await fetch(url, {
-
-            ...options,
-
-            headers
-
-        });
-
-    } catch (error) {
-
-        throw new Error(
-            "Impossible de joindre le serveur. Vérifiez votre connexion Internet."
+                headers: {
+                    ...getHeaders(options.body !== undefined),
+                    ...(options.headers || {})
+                }
+            }
         );
-
-    }
-
-    let data;
-
-    try {
-
-        data = await response.json();
 
     } catch {
-
-        throw new Error("Réponse invalide du serveur.");
-
+        throw new Error(
+            "Impossible de contacter GENIUS IA. Vérifie ta connexion Internet."
+        );
     }
 
-    if (!response.ok || data.success === false) {
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        if (
+            response.status === 401 &&
+            state.token &&
+            !options.skipLogout
+        ) {
+            logout(false);
+        }
 
         throw new Error(
-            data.error || data.message || "Une erreur est survenue."
+            data.message ||
+            data.error ||
+            "Une erreur est survenue sur le serveur."
         );
-
     }
 
     return data;
 }
 
+function getUserName() {
+    return (
+        state.user?.full_name ||
+        state.user?.name ||
+        "Utilisateur"
+    );
+}
+
+function getUserPhone() {
+    return (
+        state.user?.phone ||
+        "Compte GENIUS IA"
+    );
+}
+
+function isUserAdmin() {
+    const role = String(
+        state.user?.role ||
+        state.user?.user_role ||
+        ""
+    ).toLowerCase();
+
+    return (
+        role === "admin" ||
+        role === "administrator"
+    );
+}
 
 /* =========================================================
-   PANNEAUX
+   NOTIFICATIONS
 ========================================================= */
 
-function closePanel() {
+function showNotification(message, type = "success") {
+    let notification = $("#geniusNotification");
 
-    document.getElementById("geniusDynamicPanel")?.remove();
+    if (!notification) {
+        notification = document.createElement("div");
 
+        notification.id = "geniusNotification";
+
+        Object.assign(notification.style, {
+            position: "fixed",
+            bottom: "25px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            padding: "13px 20px",
+            borderRadius: "12px",
+            background: "#14243b",
+            color: "#fff",
+            zIndex: "99999",
+            fontSize: "14px",
+            maxWidth: "90%",
+            textAlign: "center",
+            boxShadow: "0 8px 30px rgba(0,0,0,.3)"
+        });
+
+        document.body.appendChild(notification);
+    }
+
+    notification.textContent = message;
+
+    notification.style.border =
+        type === "error"
+            ? "1px solid #ff5252"
+            : "1px solid #2585ff";
+
+    notification.style.display = "block";
+
+    clearTimeout(notification.timer);
+
+    notification.timer = setTimeout(() => {
+        notification.style.display = "none";
+    }, 3500);
 }
-
-
-function openPanel(title, content) {
-
-    closePanel();
-
-    injectGeniusStyles();
-
-    const panel = document.createElement("div");
-
-    panel.id = "geniusDynamicPanel";
-    panel.className = "genius-panel";
-
-    panel.innerHTML = `
-
-        <div class="genius-panel-inner">
-
-            <div class="genius-panel-header">
-
-                <h2>${escapeHTML(title)}</h2>
-
-                <button class="genius-close" id="geniusClosePanel">
-                    ✕ Fermer
-                </button>
-
-            </div>
-
-            <div id="geniusPanelContent">
-                ${content}
-            </div>
-
-        </div>
-
-    `;
-
-    document.body.appendChild(panel);
-
-    panel.querySelector("#geniusClosePanel")
-        ?.addEventListener("click", closePanel);
-
-    panel.addEventListener("click", event => {
-
-        if (event.target === panel) closePanel();
-
-    });
-
-    return panel.querySelector("#geniusPanelContent");
-}
-
-
-function showPanelMessage(element, message, error = false) {
-
-    if (!element) return;
-
-    element.textContent = message;
-
-    element.className = error
-        ? "genius-panel-message error"
-        : "genius-panel-message";
-}
-
 
 /* =========================================================
-   AUTHENTIFICATION
+   AFFICHAGE DES ÉCRANS
+========================================================= */
+
+function showAuthentication() {
+    const auth = $("#authScreen");
+    const app = $("#mainApp");
+
+    if (auth) auth.hidden = false;
+    if (app) app.hidden = true;
+}
+
+function showApplication() {
+    const auth = $("#authScreen");
+    const app = $("#mainApp");
+
+    if (auth) auth.hidden = true;
+    if (app) app.hidden = false;
+
+    updateProfileDisplay();
+
+    renderConversationList();
+    renderMessages();
+
+    showPage("home");
+}
+
+/* =========================================================
+   FORMULAIRES DE CONNEXION ET INSCRIPTION
 ========================================================= */
 
 function showLoginForm() {
+    const loginForm = $("#loginForm");
+    const registerForm = $("#registerForm");
 
-    if (!loginForm || !registerForm) return;
+    if (loginForm) loginForm.hidden = false;
+    if (registerForm) registerForm.hidden = true;
 
-    loginForm.hidden = false;
-    registerForm.hidden = true;
-
-    loginTab?.classList.add("active");
-    registerTab?.classList.remove("active");
-
-    showAuthMessage("");
+    $("#loginTab")?.classList.add("active");
+    $("#registerTab")?.classList.remove("active");
 }
-
 
 function showRegisterForm() {
+    const loginForm = $("#loginForm");
+    const registerForm = $("#registerForm");
 
-    if (!loginForm || !registerForm) return;
+    if (loginForm) loginForm.hidden = true;
+    if (registerForm) registerForm.hidden = false;
 
-    loginForm.hidden = true;
-    registerForm.hidden = false;
-
-    loginTab?.classList.remove("active");
-    registerTab?.classList.add("active");
-
-    showAuthMessage("");
+    $("#loginTab")?.classList.remove("active");
+    $("#registerTab")?.classList.add("active");
 }
-
-
-loginTab?.addEventListener("click", showLoginForm);
-registerTab?.addEventListener("click", showRegisterForm);
-
 
 /* =========================================================
    INSCRIPTION
 ========================================================= */
 
-registerForm?.addEventListener("submit", async event => {
+async function register(name, country, phone, password) {
+    try {
+        const data = await apiRequest(
+            "/api/auth/register",
+            {
+                method: "POST",
 
-    event.preventDefault();
-
-    const button = registerForm.querySelector(
-        'button[type="submit"]'
-    );
-
-    const full_name = document
-        .getElementById("registerName")
-        ?.value.trim();
-
-    const country = document
-        .getElementById("registerCountry")
-        ?.value.trim();
-
-    const phone = document
-        .getElementById("registerPhone")
-        ?.value.trim();
-
-    const password = document
-        .getElementById("registerPassword")
-        ?.value;
-
-    if (!full_name || !country || !phone || !password) {
-
-        showAuthMessage("Veuillez remplir tous les champs.");
-
-        return;
-
-    }
-
-    if (password.length < 8) {
-
-        showAuthMessage(
-            "Le mot de passe doit contenir au moins 8 caractères."
+                body: JSON.stringify({
+                    full_name: name,
+                    country,
+                    phone,
+                    password
+                })
+            }
         );
 
-        return;
+        if (data.token) {
+            state.token = data.token;
 
-    }
+            state.user =
+                data.user ||
+                data.profile ||
+                null;
 
-    setButtonLoading(button, true, "Créer mon compte");
+            saveSession();
 
-    showAuthMessage("Création de votre compte...", "loading");
+            await loadProfile();
+            await loadConversations();
 
-    try {
+            showApplication();
 
-        const data = await apiRequest(REGISTER_ENDPOINT, {
+            showNotification(
+                "Bienvenue dans GENIUS IA !"
+            );
 
-            method: "POST",
+        } else {
+            showNotification(
+                "Compte créé. Connecte-toi maintenant."
+            );
 
-            body: JSON.stringify({
+            showLoginForm();
 
-                full_name,
-                country,
-                phone,
-                password
+            const loginPhone = $("#loginPhone");
 
-            })
-
-        });
-
-        if (!data.token || !data.user) {
-
-            throw new Error("Réponse d'inscription incomplète.");
-
+            if (loginPhone) {
+                loginPhone.value = phone;
+            }
         }
 
-        localStorage.setItem(TOKEN_KEY, data.token);
-
-        localStorage.setItem(
-            USER_KEY,
-            JSON.stringify(data.user)
-        );
-
-        currentUser = data.user;
-
-        registerForm.reset();
-
-        await enterApplication();
+        return data;
 
     } catch (error) {
-
-        console.error("REGISTER ERROR:", error);
-
-        showAuthMessage(error.message);
-
-    } finally {
-
-        setButtonLoading(button, false, "Créer mon compte");
-
+        showNotification(error.message, "error");
+        throw error;
     }
-
-});
-
+}
 
 /* =========================================================
    CONNEXION
 ========================================================= */
 
-loginForm?.addEventListener("submit", async event => {
+async function login(phone, password) {
+    try {
+        const data = await apiRequest(
+            "/api/auth/login",
+            {
+                method: "POST",
 
-    event.preventDefault();
-
-    const button = loginForm.querySelector(
-        'button[type="submit"]'
-    );
-
-    const phone = document
-        .getElementById("loginPhone")
-        ?.value.trim();
-
-    const password = document
-        .getElementById("loginPassword")
-        ?.value;
-
-    if (!phone || !password) {
-
-        showAuthMessage(
-            "Veuillez saisir votre numéro et votre mot de passe."
+                body: JSON.stringify({
+                    phone,
+                    password
+                })
+            }
         );
 
-        return;
+        state.token = data.token || "";
 
-    }
+        state.user =
+            data.user ||
+            data.profile ||
+            null;
 
-    setButtonLoading(button, true, "Se connecter");
-
-    showAuthMessage("Connexion en cours...", "loading");
-
-    try {
-
-        const data = await apiRequest(LOGIN_ENDPOINT, {
-
-            method: "POST",
-
-            body: JSON.stringify({
-
-                phone,
-                password
-
-            })
-
-        });
-
-        if (!data.token || !data.user) {
-
-            throw new Error("Réponse de connexion incomplète.");
-
+        if (!state.token) {
+            throw new Error(
+                "Le serveur n'a pas fourni de jeton de connexion."
+            );
         }
 
-        localStorage.setItem(TOKEN_KEY, data.token);
+        saveSession();
 
-        localStorage.setItem(
-            USER_KEY,
-            JSON.stringify(data.user)
+        await loadProfile();
+        await loadConversations();
+
+        showApplication();
+
+        showNotification(
+            "Connexion réussie. Bienvenue !"
         );
 
-        currentUser = data.user;
-
-        loginForm.reset();
-
-        await enterApplication();
+        return data;
 
     } catch (error) {
-
-        console.error("LOGIN ERROR:", error);
-
-        showAuthMessage(error.message);
-
-    } finally {
-
-        setButtonLoading(button, false, "Se connecter");
-
+        showNotification(error.message, "error");
+        throw error;
     }
-
-});
-
-
-/* =========================================================
-   SESSION
-========================================================= */
-
-async function verifySession() {
-
-    const token = getToken();
-
-    if (!token) {
-
-        showAuthentication();
-
-        return false;
-
-    }
-
-    try {
-
-        const data = await apiRequest(PROFILE_ENDPOINT, {
-
-            method: "GET"
-
-        });
-
-        if (!data.user) {
-
-            throw new Error("Session invalide.");
-
-        }
-
-        currentUser = data.user;
-
-        localStorage.setItem(
-            USER_KEY,
-            JSON.stringify(currentUser)
-        );
-
-        return true;
-
-    } catch (error) {
-
-        console.warn("SESSION EXPIRÉE:", error.message);
-
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(USER_KEY);
-
-        currentUser = null;
-
-        showAuthentication();
-
-        return false;
-
-    }
-
 }
-
-
-function showAuthentication() {
-
-    if (authScreen) authScreen.hidden = false;
-
-    if (mainApp) mainApp.hidden = true;
-
-    closePanel();
-
-    showLoginForm();
-
-}
-
-
-/* =========================================================
-   OUVERTURE APPLICATION
-========================================================= */
-
-async function enterApplication() {
-
-    if (!currentUser) {
-
-        showAuthentication();
-
-        return;
-
-    }
-
-    if (authScreen) authScreen.hidden = true;
-
-    if (mainApp) mainApp.hidden = false;
-
-    STORAGE_KEY = getUserStorageKey(currentUser.id);
-
-    updateUserProfile();
-
-    attachEvents();
-
-    await initializeChat();
-
-}
-
-
-/* =========================================================
-   PROFIL UTILISATEUR
-========================================================= */
-
-function updateUserProfile() {
-
-    if (!currentUser) return;
-
-    const name =
-        currentUser.full_name ||
-        currentUser.phone ||
-        "Utilisateur";
-
-    if (userNameElement) {
-        userNameElement.textContent = name;
-    }
-
-    if (userPhoneElement) {
-        userPhoneElement.textContent = currentUser.phone || "";
-    }
-
-    if (userAvatar) {
-        userAvatar.textContent = name.charAt(0).toUpperCase();
-    }
-
-}
-
 
 /* =========================================================
    DÉCONNEXION
 ========================================================= */
 
-logoutButton?.addEventListener("click", () => {
+function logout(notify = true) {
+    state.token = "";
+    state.user = null;
+    state.messages = [];
+    state.activeConversation = null;
+    state.loading = false;
+    state.isAdmin = false;
 
-    if (!confirm("Voulez-vous vraiment vous déconnecter ?")) {
-        return;
+    localStorage.removeItem(STORAGE.token);
+    localStorage.removeItem(STORAGE.user);
+    localStorage.removeItem(STORAGE.activeConversation);
+
+    if (notify) {
+        showNotification("Déconnexion réussie.");
     }
-
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-
-    currentUser = null;
-
-    conversations = [];
-    activeConversation = null;
-
-    STORAGE_KEY = null;
-
-    closePanel();
 
     showAuthentication();
-
-});
-
-
-/* =========================================================
-   INITIALISATION CHAT
-========================================================= */
-
-async function initializeChat() {
-
-    if (!STORAGE_KEY || !currentUser) return;
-
-    loadLocalConversations();
-
-    try {
-
-        await loadRemoteConversations();
-
-    } catch (error) {
-
-        console.error("CHARGEMENT HISTORIQUE:", error);
-
-    }
-
-    const savedActive = localStorage.getItem(
-        `${ACTIVE_KEY}_${currentUser.id}`
-    );
-
-    if (savedActive && conversations.some(c => c.id === savedActive)) {
-
-        await openConversation(savedActive);
-
-    } else {
-
-        activeConversation = null;
-
-        showWelcome();
-
-    }
-
-    updateAdminNavigation();
-
 }
 
-
 /* =========================================================
-   CHARGEMENT LOCAL
+   PROFIL
 ========================================================= */
 
-function loadLocalConversations() {
+async function loadProfile() {
+    if (!state.token) return;
 
     try {
+        const data = await apiRequest("/api/auth/me");
 
-        const saved = localStorage.getItem(STORAGE_KEY);
+        state.user =
+            data.user ||
+            data.profile ||
+            data;
 
-        const local = saved ? JSON.parse(saved) : [];
+        state.isAdmin = isUserAdmin();
 
-        conversations = Array.isArray(local)
-            ? local.map(normalizeConversation)
-            : [];
+        saveSession();
 
-    } catch (error) {
+        updateProfileDisplay();
+        updateAdminNavigation();
 
-        console.error("ERREUR HISTORIQUE LOCAL:", error);
+        const profileName = $("#profileName");
+        const profileCountry = $("#profileCountry");
 
-        conversations = [];
+        if (profileName) {
+            profileName.value = getUserName();
+        }
 
-    }
-
-}
-
-
-/* =========================================================
-   CHARGEMENT SUPABASE
-========================================================= */
-
-async function loadRemoteConversations(search = "") {
-
-    const url = new URL(CONVERSATIONS_ENDPOINT);
-
-    if (search.trim()) {
-        url.searchParams.set("q", search.trim());
-    }
-
-    const data = await apiRequest(url.toString(), {
-        method: "GET"
-    });
-
-    const remoteList = Array.isArray(data.conversations)
-        ? data.conversations
-        : [];
-
-    const remoteConversations = remoteList.map(item => {
-
-        return normalizeConversation({
-
-            ...item,
-
-            messages: [],
-
-            isLocal: false
-
-        });
-
-    });
-
-    const remoteIds = new Set(
-        remoteConversations.map(c => c.id)
-    );
-
-    const oldLocalConversations = conversations.filter(c => {
-
-        return c.isLocal || !remoteIds.has(c.id);
-
-    });
-
-    conversations = [
-
-        ...remoteConversations,
-
-        ...oldLocalConversations
-
-    ];
-
-    conversations.sort((a, b) => {
-
-        return new Date(b.updatedAt) - new Date(a.updatedAt);
-
-    });
-
-    saveConversations();
-
-    return remoteConversations;
-
-}
-
-
-/* =========================================================
-   SAUVEGARDE LOCALE
-========================================================= */
-
-function saveConversations() {
-
-    if (!STORAGE_KEY) return;
-
-    try {
-
-        localStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(conversations)
-        );
-
-        if (activeConversation && currentUser) {
-
-            localStorage.setItem(
-                `${ACTIVE_KEY}_${currentUser.id}`,
-                activeConversation
-            );
-
-        } else if (currentUser) {
-
-            localStorage.removeItem(
-                `${ACTIVE_KEY}_${currentUser.id}`
-            );
-
+        if (profileCountry) {
+            profileCountry.value =
+                state.user?.country || "";
         }
 
     } catch (error) {
-
-        console.error("ERREUR SAUVEGARDE:", error);
-
+        console.error(
+            "Chargement du profil :",
+            error.message
+        );
     }
-
 }
 
+function updateProfileDisplay() {
+    const name = getUserName();
+    const phone = getUserPhone();
 
-/* =========================================================
-   CRÉATION CONVERSATION SERVEUR
-========================================================= */
+    const userName = $("#userName");
+    const userPhone = $("#userPhone");
+    const userAvatar = $("#userAvatar");
 
-async function createRemoteConversation(title) {
-
-    const data = await apiRequest(CONVERSATIONS_ENDPOINT, {
-
-        method: "POST",
-
-        body: JSON.stringify({
-
-            title: title || "Nouvelle conversation"
-
-        })
-
-    });
-
-    const conversation = data.conversation || data;
-
-    if (!conversation.id) {
-
-        throw new Error(
-            "Le serveur n'a pas retourné l'identifiant de la conversation."
-        );
-
+    if (userName) {
+        userName.textContent = name;
     }
 
-    return normalizeConversation({
+    if (userPhone) {
+        userPhone.textContent = phone;
+    }
 
+    if (userAvatar) {
+        userAvatar.textContent =
+            name.charAt(0).toUpperCase();
+    }
+
+    const profileName = $("#profileName");
+
+    if (profileName && !profileName.value) {
+        profileName.value = name;
+    }
+}
+
+/* =========================================================
+   MODIFICATION DU PROFIL
+========================================================= */
+
+async function saveProfile() {
+    const name = $("#profileName")?.value.trim();
+    const country = $("#profileCountry")?.value.trim();
+
+    const message = $("#profileMessage");
+
+    if (!name || !country) {
+        if (message) {
+            message.textContent =
+                "Remplis tous les champs.";
+        }
+
+        showNotification(
+            "Remplis tous les champs.",
+            "error"
+        );
+
+        return;
+    }
+
+    try {
+        const data = await apiRequest(
+            "/api/profile",
+            {
+                method: "PUT",
+
+                body: JSON.stringify({
+                    full_name: name,
+                    country
+                })
+            }
+        );
+
+        state.user =
+            data.user ||
+            data.profile ||
+            {
+                ...state.user,
+                full_name: name,
+                country
+            };
+
+        saveSession();
+
+        updateProfileDisplay();
+
+        if (message) {
+            message.textContent =
+                "Profil mis à jour avec succès.";
+        }
+
+        showNotification("Profil mis à jour !");
+
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+        }
+
+        showNotification(error.message, "error");
+    }
+}
+
+/* =========================================================
+   CHANGEMENT DU MOT DE PASSE
+========================================================= */
+
+async function changePassword() {
+    const currentPassword =
+        $("#currentPassword")?.value;
+
+    const newPassword =
+        $("#newPassword")?.value;
+
+    const confirmPassword =
+        $("#confirmPassword")?.value;
+
+    const message = $("#passwordMessage");
+
+    if (
+        !currentPassword ||
+        !newPassword ||
+        !confirmPassword
+    ) {
+        showNotification(
+            "Remplis tous les champs.",
+            "error"
+        );
+
+        return;
+    }
+
+    if (newPassword.length < 8) {
+        showNotification(
+            "Le nouveau mot de passe doit contenir au moins 8 caractères.",
+            "error"
+        );
+
+        return;
+    }
+
+    if (newPassword !== confirmPassword) {
+        showNotification(
+            "Les deux nouveaux mots de passe ne correspondent pas.",
+            "error"
+        );
+
+        return;
+    }
+
+    try {
+        await apiRequest(
+            "/api/auth/password",
+            {
+                method: "PUT",
+
+                body: JSON.stringify({
+                    current_password: currentPassword,
+                    new_password: newPassword,
+                    currentPassword,
+                    newPassword
+                })
+            }
+        );
+
+        $("#currentPassword").value = "";
+        $("#newPassword").value = "";
+        $("#confirmPassword").value = "";
+
+        if (message) {
+            message.textContent =
+                "Mot de passe modifié avec succès.";
+        }
+
+        showNotification(
+            "Mot de passe modifié !"
+        );
+
+    } catch (error) {
+        if (message) {
+            message.textContent = error.message;
+        }
+
+        showNotification(error.message, "error");
+    }
+}
+
+/* =========================================================
+   NORMALISATION DES CONVERSATIONS
+========================================================= */
+
+function normalizeConversation(conversation) {
+    const messages = Array.isArray(conversation.messages)
+        ? conversation.messages
+        : [];
+
+    return {
         ...conversation,
+
+        id: String(
+            conversation.id ||
+            `local-${Date.now()}-${Math.random()}`
+        ),
+
+        title:
+            conversation.title ||
+            "Nouvelle conversation",
+
+        messages,
+
+        created_at:
+            conversation.created_at ||
+            new Date().toISOString(),
+
+        updated_at:
+            conversation.updated_at ||
+            conversation.created_at ||
+            null,
+
+        isDraft:
+            Boolean(conversation.isDraft)
+    };
+}
+
+/* =========================================================
+   SYNCHRONISATION AVEC SUPABASE
+========================================================= */
+
+async function loadConversations() {
+    if (!state.token) return;
+
+    try {
+        const data = await apiRequest(
+            "/api/conversations"
+        );
+
+        const remoteConversations =
+            data.conversations ||
+            data.data?.conversations ||
+            [];
+
+        if (!Array.isArray(remoteConversations)) {
+            return;
+        }
+
+        const remote = remoteConversations.map(
+            conversation => normalizeConversation(conversation)
+        );
+
+        const remoteIds = new Set(
+            remote.map(conversation => conversation.id)
+        );
+
+        /*
+         * On conserve les conversations locales absentes
+         * du serveur, notamment les brouillons et anciens historiques.
+         */
+
+        const localArchives = state.conversations
+            .filter(conversation => {
+                return (
+                    !remoteIds.has(String(conversation.id)) &&
+                    (
+                        conversation.isDraft ||
+                        conversation.isLocalArchive ||
+                        String(conversation.id).startsWith("draft-") ||
+                        String(conversation.id).startsWith("local-")
+                    )
+                );
+            })
+            .map(conversation => ({
+                ...conversation,
+                isDraft: true,
+                isLocalArchive: true
+            }));
+
+        state.conversations = [
+            ...remote,
+            ...localArchives
+        ];
+
+        const activeExists = state.conversations.some(
+            conversation =>
+                conversation.id === state.activeConversation
+        );
+
+        if (!activeExists) {
+            state.activeConversation = null;
+            state.messages = [];
+        }
+
+        saveState();
+
+        renderConversationList();
+
+    } catch (error) {
+        console.error(
+            "Synchronisation des conversations :",
+            error.message
+        );
+    }
+}
+
+/* =========================================================
+   CONVERSATION ACTIVE
+========================================================= */
+
+function getActiveConversation() {
+    return state.conversations.find(
+        conversation =>
+            conversation.id === state.activeConversation
+    ) || null;
+}
+
+/* =========================================================
+   CRÉATION D'UNE CONVERSATION
+========================================================= */
+
+function createConversation() {
+    const conversation = {
+        id: `draft-${Date.now()}`,
+
+        title: "Nouvelle conversation",
 
         messages: [],
 
-        isLocal: false
+        created_at: new Date().toISOString(),
 
-    });
+        isDraft: true
+    };
 
-}
+    state.conversations.unshift(conversation);
 
+    state.activeConversation = conversation.id;
 
-/* =========================================================
-   MIGRATION CONVERSATION LOCALE
-========================================================= */
+    state.messages = [];
 
-async function migrateLocalConversation(conversation) {
+    saveState();
 
-    if (!conversation || !conversation.isLocal) {
-        return conversation;
-    }
+    renderConversationList();
+    renderMessages();
 
-    const oldId = conversation.id;
-
-    const remote = await createRemoteConversation(
-        conversation.title
-    );
-
-    conversation.id = remote.id;
-    conversation.isLocal = false;
-
-    conversation.updatedAt = new Date().toISOString();
-
-    if (activeConversation === oldId) {
-        activeConversation = remote.id;
-    }
-
-    saveConversations();
+    showPage("chat");
 
     return conversation;
-
 }
-
 
 /* =========================================================
-   NOUVELLE CONVERSATION
-========================================================= */
-
-async function createNewConversation() {
-
-    if (isSending || !currentUser) return;
-
-    closePanel();
-
-    if (newChatButton) {
-        newChatButton.disabled = true;
-    }
-
-    try {
-
-        const conversation = await createRemoteConversation(
-            "Nouvelle conversation"
-        );
-
-        conversations.unshift(conversation);
-
-        activeConversation = conversation.id;
-
-        saveConversations();
-
-        if (messages) messages.innerHTML = "";
-
-        showChat();
-
-        if (userInput) {
-
-            userInput.value = "";
-            userInput.focus();
-
-        }
-
-    } catch (error) {
-
-        console.error("NOUVELLE CONVERSATION:", error);
-
-        alert(
-            "Impossible de créer une conversation sur le serveur : " +
-            error.message
-        );
-
-    } finally {
-
-        if (newChatButton) {
-            newChatButton.disabled = false;
-        }
-
-    }
-
-}
-
-
-/* =========================================================
-   ACCUEIL ET CHAT
-========================================================= */
-
-function showWelcome() {
-
-    if (welcome) welcome.style.display = "block";
-
-    if (chatArea) chatArea.style.display = "none";
-
-}
-
-
-function showChat() {
-
-    if (welcome) welcome.style.display = "none";
-
-    if (chatArea) chatArea.style.display = "block";
-
-}
-
-
-/* =========================================================
-   CHARGEMENT MESSAGES
-========================================================= */
-
-async function loadConversationMessages(id) {
-
-    const data = await apiRequest(
-
-        `${CONVERSATIONS_ENDPOINT}/${encodeURIComponent(id)}/messages`,
-
-        {
-            method: "GET"
-        }
-
-    );
-
-    return Array.isArray(data.messages)
-        ? data.messages
-        : [];
-
-}
-
-
-/* =========================================================
-   OUVERTURE CONVERSATION
+   OUVERTURE D'UNE CONVERSATION
 ========================================================= */
 
 async function openConversation(id) {
+    const conversation = state.conversations.find(
+        item => String(item.id) === String(id)
+    );
 
-    const conversation = conversations.find(c => c.id === id);
+    if (!conversation) return;
 
-    if (!conversation) {
+    state.activeConversation = conversation.id;
 
-        showWelcome();
+    state.messages = Array.isArray(conversation.messages)
+        ? [...conversation.messages]
+        : [];
 
-        return;
+    saveState();
 
-    }
+    renderConversationList();
+    renderMessages();
 
-    closePanel();
-
-    activeConversation = id;
-
-    if (messages) messages.innerHTML = "";
-
-    showChat();
-
-    closeSidebar();
-
-    try {
-
-        if (!conversation.isLocal) {
-
-            const remoteMessages =
-                await loadConversationMessages(id);
-
-            conversation.messages = remoteMessages.map(message => ({
-
-                role: message.role,
-
-                content: message.content,
-
-                createdAt:
-                    message.created_at ||
-                    new Date().toISOString()
-
-            }));
-
-        }
-
-        renderConversation(conversation.id);
-
-    } catch (error) {
-
-        console.error("CHARGEMENT DES MESSAGES:", error);
-
-        renderConversation(conversation.id);
-
-        alert(
-            "Impossible de récupérer les messages : " +
-            error.message
-        );
-
-    }
-
-}
-
-
-/* =========================================================
-   AFFICHAGE CONVERSATION
-========================================================= */
-
-function renderConversation(id) {
-
-    const conversation = conversations.find(c => c.id === id);
-
-    if (!conversation) {
-
-        activeConversation = null;
-
-        showWelcome();
-
-        return;
-
-    }
-
-    activeConversation = id;
-
-    if (messages) messages.innerHTML = "";
-
-    showChat();
-
-    conversation.messages.forEach(message => {
-
-        if (
-            message.role === "user" ||
-            message.role === "assistant"
-        ) {
-
-            displayMessage(message.role, message.content);
-
-        }
-
-    });
-
-    saveConversations();
-
-}
-
-
-/* =========================================================
-   FORMATAGE MARKDOWN
-========================================================= */
-
-function formatGeniusAnswer(text) {
-
-    const container = document.createElement("div");
-
-    const source = String(text ?? "");
+    showPage("chat");
 
     if (
-        typeof marked !== "undefined" &&
-        typeof DOMPurify !== "undefined"
+        conversation.isDraft ||
+        conversation.isLocalArchive ||
+        String(id).startsWith("draft-") ||
+        String(id).startsWith("local-")
     ) {
-
-        const html = marked.parse(source);
-
-        container.innerHTML = DOMPurify.sanitize(html, {
-
-            USE_PROFILES: {
-                html: true
-            }
-
-        });
-
-        container.querySelectorAll("pre code").forEach(code => {
-
-            code.parentElement.classList.add("genius-code-block");
-
-        });
-
-    } else {
-
-        container.style.whiteSpace = "pre-wrap";
-
-        container.textContent = source;
-
+        return;
     }
-
-    return container;
-
-}
-
-
-/* =========================================================
-   COPIER UNE RÉPONSE
-========================================================= */
-
-async function copyGeniusAnswer(text, button) {
-
-    const originalText = button.textContent;
 
     try {
+        const data = await apiRequest(
+            `/api/conversations/${encodeURIComponent(id)}/messages`
+        );
 
-        if (navigator.clipboard && window.isSecureContext) {
+        if (Array.isArray(data.messages)) {
+            state.messages = data.messages.map(message => ({
+                role: message.role || "assistant",
+                content:
+                    message.content ||
+                    message.message ||
+                    ""
+            }));
 
-            await navigator.clipboard.writeText(text);
+            conversation.messages = state.messages;
 
-        } else {
+            saveState();
 
-            const textarea = document.createElement("textarea");
-
-            textarea.value = text;
-
-            textarea.style.position = "fixed";
-            textarea.style.opacity = "0";
-
-            document.body.appendChild(textarea);
-
-            textarea.select();
-
-            const copied = document.execCommand("copy");
-
-            textarea.remove();
-
-            if (!copied) {
-                throw new Error("Copie impossible.");
-            }
-
+            renderMessages();
         }
 
-        button.textContent = "✓ Copié";
-
-        setTimeout(() => {
-
-            button.textContent = originalText;
-
-        }, 1800);
-
     } catch (error) {
-
-        console.error("COPIE:", error);
-
-        button.textContent = "Échec";
-
-        setTimeout(() => {
-
-            button.textContent = originalText;
-
-        }, 1800);
-
+        console.warn(
+            "Chargement des messages :",
+            error.message
+        );
     }
-
 }
 
-
 /* =========================================================
-   AFFICHAGE MESSAGE
+   AFFICHAGE DE L'HISTORIQUE
 ========================================================= */
 
-function displayMessage(role, content) {
+function renderConversationList() {
+    const container = $("#historyList");
 
-    if (!messages) return null;
+    if (!container) return;
 
-    const wrapper = document.createElement("div");
+    if (state.conversations.length === 0) {
+        container.innerHTML = `
+            <p class="empty-history">
+                Aucune conversation pour le moment.
+            </p>
+        `;
 
-    wrapper.className =
+        return;
+    }
+
+    container.innerHTML = state.conversations.map(
+        conversation => `
+            <div class="history-item">
+                <button
+                    type="button"
+                    class="conversation-item ${
+                        conversation.id === state.activeConversation
+                            ? "active"
+                            : ""
+                    }"
+                    data-conversation-id="${escapeHTML(conversation.id)}"
+                >
+                    ${escapeHTML(conversation.title)}
+                </button>
+
+                <button
+                    type="button"
+                    class="delete-conversation"
+                    data-delete-id="${escapeHTML(conversation.id)}"
+                    aria-label="Supprimer la conversation"
+                    title="Supprimer"
+                >
+                    ×
+                </button>
+            </div>
+        `
+    ).join("");
+
+    container.querySelectorAll(
+        "[data-conversation-id]"
+    ).forEach(button => {
+        button.addEventListener("click", () => {
+            openConversation(
+                button.dataset.conversationId
+            );
+        });
+    });
+
+    container.querySelectorAll(
+        "[data-delete-id]"
+    ).forEach(button => {
+        button.addEventListener("click", () => {
+            deleteConversation(
+                button.dataset.deleteId
+            );
+        });
+    });
+}
+
+/* =========================================================
+   TITRE AUTOMATIQUE
+========================================================= */
+
+function updateConversationTitle(conversation) {
+    if (
+        !conversation ||
+        !Array.isArray(conversation.messages) ||
+        conversation.messages.length === 0
+    ) {
+        return;
+    }
+
+    const firstMessage = conversation.messages.find(
+        message => message.role === "user"
+    );
+
+    if (!firstMessage) return;
+
+    conversation.title =
+        String(firstMessage.content || "").slice(0, 45) ||
+        "Nouvelle conversation";
+
+    saveState();
+
+    renderConversationList();
+}
+
+/* =========================================================
+   SUPPRESSION D'UNE CONVERSATION
+========================================================= */
+
+async function deleteConversation(id) {
+    const confirmed = window.confirm(
+        "Veux-tu vraiment supprimer cette conversation ?"
+    );
+
+    if (!confirmed) return;
+
+    const conversation = state.conversations.find(
+        item => String(item.id) === String(id)
+    );
+
+    try {
+        if (
+            conversation &&
+            !conversation.isDraft &&
+            !conversation.isLocalArchive &&
+            !String(id).startsWith("local-") &&
+            !String(id).startsWith("draft-")
+        ) {
+            await apiRequest(
+                `/api/conversations/${encodeURIComponent(id)}`,
+                {
+                    method: "DELETE"
+                }
+            );
+        }
+
+        state.conversations = state.conversations.filter(
+            item => String(item.id) !== String(id)
+        );
+
+        if (
+            String(state.activeConversation) === String(id)
+        ) {
+            state.activeConversation = null;
+            state.messages = [];
+        }
+
+        saveState();
+
+        renderConversationList();
+        renderMessages();
+
+        showNotification(
+            "Conversation supprimée."
+        );
+
+    } catch (error) {
+        showNotification(error.message, "error");
+    }
+}
+
+/* =========================================================
+   RECHERCHE DANS L'HISTORIQUE
+========================================================= */
+
+function searchConversations(query) {
+    const search = String(query || "")
+        .toLowerCase()
+        .trim();
+
+    if (!search) {
+        return state.conversations;
+    }
+
+    return state.conversations.filter(conversation => {
+        const titleMatch = String(
+            conversation.title || ""
+        ).toLowerCase().includes(search);
+
+        const messageMatch = (
+            conversation.messages || []
+        ).some(message =>
+            String(message.content || "")
+                .toLowerCase()
+                .includes(search)
+        );
+
+        return titleMatch || messageMatch;
+    });
+}
+
+function filterConversationList(query) {
+    const container = $("#historyList");
+
+    if (!container) return;
+
+    const results = searchConversations(query);
+
+    if (results.length === 0) {
+        container.innerHTML = `
+            <p class="empty-history">
+                Aucun résultat trouvé.
+            </p>
+        `;
+
+        return;
+    }
+
+    container.innerHTML = results.map(
+        conversation => `
+            <div class="history-item">
+                <button
+                    type="button"
+                    class="conversation-item ${
+                        conversation.id === state.activeConversation
+                            ? "active"
+                            : ""
+                    }"
+                    data-conversation-id="${escapeHTML(conversation.id)}"
+                >
+                    ${escapeHTML(conversation.title)}
+                </button>
+
+                <button
+                    type="button"
+                    class="delete-conversation"
+                    data-delete-id="${escapeHTML(conversation.id)}"
+                    aria-label="Supprimer la conversation"
+                >
+                    ×
+                </button>
+            </div>
+        `
+    ).join("");
+
+    container.querySelectorAll(
+        "[data-conversation-id]"
+    ).forEach(button => {
+        button.addEventListener("click", () => {
+            openConversation(button.dataset.conversationId);
+        });
+    });
+
+    container.querySelectorAll(
+        "[data-delete-id]"
+    ).forEach(button => {
+        button.addEventListener("click", () => {
+            deleteConversation(button.dataset.deleteId);
+        });
+    });
+}
+
+/* =========================================================
+   AFFICHAGE DES MESSAGES
+========================================================= */
+
+function renderMessages() {
+    const container = $("#messages");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (state.messages.length === 0) {
+        container.innerHTML = `
+            <div class="assistant-message">
+                <div class="message-avatar">G</div>
+
+                <div class="message-content">
+                    <strong>GENIUS IA</strong>
+
+                    <p>
+                        Bonjour ! Je suis GENIUS IA.
+                        Comment puis-je vous aider aujourd'hui ?
+                    </p>
+                </div>
+            </div>
+        `;
+
+        return;
+    }
+
+    state.messages.forEach((message, index) => {
+        displayMessage(
+            message.role,
+            message.content,
+            index
+        );
+    });
+
+    container.scrollTop = container.scrollHeight;
+}
+
+/* =========================================================
+   AFFICHAGE D'UN MESSAGE
+========================================================= */
+
+function displayMessage(role, content, index = null) {
+    const container = $("#messages");
+
+    if (!container) return;
+
+    const message = document.createElement("div");
+
+    message.className =
         role === "user"
             ? "user-message"
             : "assistant-message";
 
-    const avatar = document.createElement("div");
+    const formatted = escapeHTML(content)
+        .replace(/\n/g, "<br>");
 
-    avatar.className =
-        role === "user"
-            ? "message-avatar user-avatar"
-            : "message-avatar";
-
-    avatar.textContent = role === "user" ? "U" : "G";
-
-    const messageContent = document.createElement("div");
-
-    messageContent.className = "message-content";
-
-    const name = document.createElement("strong");
-
-    name.textContent = role === "user" ? "VOUS" : APP_NAME;
-
-    messageContent.appendChild(name);
-
-    if (role === "assistant") {
-
-        const formatted = formatGeniusAnswer(content);
-
-        messageContent.appendChild(formatted);
-
-        const actions = document.createElement("div");
-
-        actions.className = "genius-message-actions";
-
-        const copyButton = document.createElement("button");
-
-        copyButton.type = "button";
-        copyButton.textContent = "📋 Copier";
-
-        copyButton.addEventListener("click", () => {
-
-            copyGeniusAnswer(String(content ?? ""), copyButton);
-
-        });
-
-        actions.appendChild(copyButton);
-
-        messageContent.appendChild(actions);
+    if (role === "user") {
+        message.innerHTML = `
+            <div class="message-content">
+                <p>${formatted}</p>
+            </div>
+        `;
 
     } else {
+        message.innerHTML = `
+            <div class="message-avatar">G</div>
 
-        const paragraph = document.createElement("p");
+            <div class="message-content">
+                <strong>GENIUS IA</strong>
 
-        paragraph.style.whiteSpace = "pre-wrap";
+                <p>${formatted}</p>
 
-        paragraph.textContent = String(content ?? "");
+                <div class="message-actions">
+                    <button
+                        type="button"
+                        class="copy-answer"
+                    >
+                        Copier
+                    </button>
+                </div>
+            </div>
+        `;
 
-        messageContent.appendChild(paragraph);
+        const copyButton = message.querySelector(
+            ".copy-answer"
+        );
 
+        copyButton?.addEventListener(
+            "click",
+            async () => {
+                try {
+                    await navigator.clipboard.writeText(
+                        String(content)
+                    );
+
+                    showNotification("Réponse copiée !");
+
+                } catch {
+                    showNotification(
+                        "Impossible de copier la réponse.",
+                        "error"
+                    );
+                }
+            }
+        );
     }
 
-    wrapper.appendChild(avatar);
-    wrapper.appendChild(messageContent);
+    container.appendChild(message);
 
-    messages.appendChild(wrapper);
-
-    scrollToBottom();
-
-    return wrapper;
-
+    container.scrollTop = container.scrollHeight;
 }
-
 
 /* =========================================================
    INDICATEUR DE RÉFLEXION
 ========================================================= */
 
 function showThinking() {
-
-    if (!messages) return;
-
-    removeThinking();
-
-    const wrapper = document.createElement("div");
-
-    wrapper.className = "assistant-message";
-    wrapper.id = "genius-thinking";
-
-    const avatar = document.createElement("div");
-
-    avatar.className = "message-avatar";
-    avatar.textContent = "G";
-
-    const content = document.createElement("div");
-
-    content.className = "message-content";
-
-    const name = document.createElement("strong");
-
-    name.textContent = APP_NAME;
-
-    const label = document.createElement("p");
-
-    label.textContent = "Je réfléchis à votre demande";
-
-    const dots = document.createElement("div");
-
-    dots.className = "genius-thinking-dots";
-
-    dots.innerHTML = "<span></span><span></span><span></span>";
-
-    content.appendChild(name);
-    content.appendChild(label);
-    content.appendChild(dots);
-
-    wrapper.appendChild(avatar);
-    wrapper.appendChild(content);
-
-    messages.appendChild(wrapper);
-
-    scrollToBottom();
-
-}
-
-
-function removeThinking() {
-
-    document.getElementById("genius-thinking")?.remove();
-
-}
-
-
-/* =========================================================
-   SCROLL
-========================================================= */
-
-function scrollToBottom() {
-
-    setTimeout(() => {
-
-        if (!messages) return;
-
-        const lastMessage = messages.lastElementChild;
-
-        lastMessage?.scrollIntoView({
-
-            behavior: "smooth",
-
-            block: "end"
-
-        });
-
-    }, 100);
-
-}
-
-
-/* =========================================================
-   MOTEUR IA
-========================================================= */
-
-async function askGeniusAI(messageHistory, conversationId) {
-
-    const body = {
-
-        messages: messageHistory
-
-    };
-
-    if (
-        conversationId &&
-        !String(conversationId).startsWith("genius_")
-    ) {
-
-        body.conversation_id = conversationId;
-
-    }
-
-    const data = await apiRequest(CHAT_ENDPOINT, {
-
-        method: "POST",
-
-        body: JSON.stringify(body)
-
-    });
-
-    if (
-        typeof data.reply !== "string" ||
-        !data.reply.trim()
-    ) {
-
-        throw new Error("Réponse IA invalide.");
-
-    }
-
-    return {
-
-        reply: data.reply,
-
-        conversation_id: data.conversation_id || null
-
-    };
-
-}
-
-
-/* =========================================================
-   ENVOI MESSAGE
-========================================================= */
-
-async function sendMessage() {
-
-    if (isSending || !currentUser || !userInput) return;
-
-    const text = userInput.value.trim();
-
-    if (!text) return;
-
-    let conversation = conversations.find(
-        c => c.id === activeConversation
-    );
-
-    if (!conversation) {
-
-        try {
-
-            conversation = await createRemoteConversation(
-                "Nouvelle conversation"
-            );
-
-            conversations.unshift(conversation);
-
-            activeConversation = conversation.id;
-
-        } catch (error) {
-
-            console.error("CRÉATION CONVERSATION:", error);
-
-            alert(
-                "Impossible de démarrer une conversation : " +
-                error.message
-            );
-
-            return;
-
-        }
-
-    }
-
-    isSending = true;
-
-    if (sendButton) sendButton.disabled = true;
-
-    userInput.disabled = true;
-
-    userInput.value = "";
-
-    showChat();
-
-    try {
-
-        // Les anciennes conversations locales obtiennent
-        // un véritable identifiant serveur avant l'envoi.
-
-        if (conversation.isLocal) {
-
-            conversation = await migrateLocalConversation(
-                conversation
-            );
-
-            activeConversation = conversation.id;
-
-        }
-
-        conversation.messages.push({
-
-            role: "user",
-
-            content: text,
-
-            createdAt: new Date().toISOString()
-
-        });
-
-        if (conversation.messages.length === 1) {
-
-            conversation.title = getConversationTitle(text);
-
-        }
-
-        displayMessage("user", text);
-
-        conversation.updatedAt = new Date().toISOString();
-
-        saveConversations();
-
-        showThinking();
-
-        const messageHistory = conversation.messages
-
-            .filter(message => {
-
-                return ["user", "assistant"].includes(message.role);
-
-            })
-
-            .slice(-30)
-
-            .map(message => ({
-
-                role: message.role,
-
-                content: message.content
-
-            }));
-
-        const result = await askGeniusAI(
-            messageHistory,
-            conversation.id
-        );
-
-        removeThinking();
-
-        if (
-            result.conversation_id &&
-            result.conversation_id !== conversation.id
-        ) {
-
-            const oldId = conversation.id;
-
-            conversation.id = result.conversation_id;
-
-            conversation.isLocal = false;
-
-            if (activeConversation === oldId) {
-
-                activeConversation = result.conversation_id;
-
-            }
-
-        }
-
-        conversation.messages.push({
-
-            role: "assistant",
-
-            content: result.reply,
-
-            createdAt: new Date().toISOString()
-
-        });
-
-        conversation.updatedAt = new Date().toISOString();
-
-        displayMessage("assistant", result.reply);
-
-        conversations.sort((a, b) => {
-
-            return new Date(b.updatedAt) - new Date(a.updatedAt);
-
-        });
-
-        saveConversations();
-
-    } catch (error) {
-
-        console.error("GENIUS IA ERROR:", error);
-
-        removeThinking();
-
-        displayMessage(
-
-            "assistant",
-
-            "Impossible de traiter votre demande.\n\n" +
-            error.message
-
-        );
-
-    } finally {
-
-        isSending = false;
-
-        if (sendButton) sendButton.disabled = false;
-
-        userInput.disabled = false;
-
-        userInput.focus();
-
-    }
-
-}
-
-
-/* =========================================================
-   HISTORIQUE : AFFICHAGE
-========================================================= */
-
-async function showHistory() {
-
-    closeSidebar();
-
-    const content = openPanel("Historique des conversations", `
-
-        <input
-            type="search"
-            id="geniusHistorySearch"
-            class="genius-input"
-            placeholder="Rechercher une conversation..."
-        >
-
-        <div id="geniusHistoryList">
-            <div class="genius-empty">Chargement de l'historique...</div>
-        </div>
-
-    `);
-
-    const searchInput = content.querySelector("#geniusHistorySearch");
-
-    searchInput.addEventListener("input", () => {
-
-        clearTimeout(historySearchTimer);
-
-        historySearchTimer = setTimeout(() => {
-
-            renderHistoryList(searchInput.value);
-
-        }, 300);
-
-    });
-
-    await renderHistoryList("");
-
-}
-
-
-/* =========================================================
-   AFFICHER HISTORIQUE
-========================================================= */
-
-async function renderHistoryList(search = "") {
-
-    const list = document.getElementById("geniusHistoryList");
-
-    if (!list) return;
-
-    try {
-
-        let visibleConversations = [];
-
-        if (!search.trim()) {
-
-            await loadRemoteConversations();
-
-            visibleConversations = [...conversations];
-
-        } else {
-
-            const url = new URL(CONVERSATIONS_ENDPOINT);
-
-            url.searchParams.set("q", search.trim());
-
-            const data = await apiRequest(url.toString(), {
-
-                method: "GET"
-
-            });
-
-            const remote = (data.conversations || []).map(item => {
-
-                return normalizeConversation({
-
-                    ...item,
-
-                    messages: [],
-
-                    isLocal: false
-
-                });
-
-            });
-
-            const localMatches = conversations.filter(c => {
-
-                return c.isLocal &&
-                    c.title.toLowerCase().includes(search.toLowerCase());
-
-            });
-
-            visibleConversations = [...remote, ...localMatches];
-
-        }
-
-        const currentList = document.getElementById(
-            "geniusHistoryList"
-        );
-
-        if (!currentList) return;
-
-        if (visibleConversations.length === 0) {
-
-            currentList.innerHTML = `
-                <div class="genius-empty">
-                    Aucune conversation trouvée.
-                </div>
-            `;
-
-            return;
-
-        }
-
-        currentList.innerHTML = visibleConversations.map(conversation => `
-
-            <div class="genius-card">
-
-                <h3>${escapeHTML(conversation.title)}</h3>
-
-                <p>
-                    ${escapeHTML(formatDate(conversation.updatedAt))}
-                </p>
-
-                <div class="genius-actions">
-
-                    <button
-                        class="genius-button"
-                        data-action="open"
-                        data-id="${escapeHTML(conversation.id)}"
-                    >
-                        Ouvrir
-                    </button>
-
-                    <button
-                        class="genius-button secondary"
-                        data-action="rename"
-                        data-id="${escapeHTML(conversation.id)}"
-                    >
-                        Renommer
-                    </button>
-
-                    <button
-                        class="genius-button secondary"
-                        data-action="export"
-                        data-id="${escapeHTML(conversation.id)}"
-                    >
-                        Exporter
-                    </button>
-
-                    <button
-                        class="genius-button danger"
-                        data-action="delete"
-                        data-id="${escapeHTML(conversation.id)}"
-                    >
-                        Supprimer
-                    </button>
-
-                </div>
-
-            </div>
-
-        `).join("");
-
-        currentList.querySelectorAll("[data-action]").forEach(button => {
-
-            button.addEventListener("click", async () => {
-
-                const id = button.dataset.id;
-                const action = button.dataset.action;
-
-                if (action === "open") {
-
-                    await openConversation(id);
-
-                }
-
-                if (action === "rename") {
-
-                    await renameConversation(id);
-
-                }
-
-                if (action === "export") {
-
-                    await exportConversation(id);
-
-                }
-
-                if (action === "delete") {
-
-                    await deleteConversation(id);
-
-                    if (document.getElementById("geniusDynamicPanel")) {
-
-                        await renderHistoryList(search);
-
-                    }
-
-                }
-
-            });
-
-        });
-
-    } catch (error) {
-
-        console.error("HISTORIQUE:", error);
-
-        const currentList = document.getElementById(
-            "geniusHistoryList"
-        );
-
-        if (currentList) {
-
-            currentList.innerHTML = `
-                <div class="genius-empty">
-                    Impossible de charger l'historique.
-                    <br><br>
-                    ${escapeHTML(error.message)}
-                </div>
-            `;
-
-        }
-
-    }
-
-}
-
-
-/* =========================================================
-   RENOMMER CONVERSATION
-========================================================= */
-
-async function renameConversation(id) {
-
-    const conversation = conversations.find(c => c.id === id);
-
-    if (!conversation) return;
-
-    const title = prompt(
-        "Nouveau titre de la conversation :",
-        conversation.title
-    );
-
-    if (title === null) return;
-
-    const cleanTitle = title.trim();
-
-    if (!cleanTitle) {
-
-        alert("Le titre ne peut pas être vide.");
-
-        return;
-
-    }
-
-    try {
-
-        if (!conversation.isLocal) {
-
-            await apiRequest(
-
-                `${CONVERSATIONS_ENDPOINT}/${encodeURIComponent(id)}`,
-
-                {
-
-                    method: "PUT",
-
-                    body: JSON.stringify({
-
-                        title: cleanTitle
-
-                    })
-
-                }
-
-            );
-
-        }
-
-        conversation.title = cleanTitle;
-
-        conversation.updatedAt = new Date().toISOString();
-
-        saveConversations();
-
-        await renderHistoryList(
-            document.getElementById("geniusHistorySearch")?.value || ""
-        );
-
-    } catch (error) {
-
-        alert("Impossible de renommer : " + error.message);
-
-    }
-
-}
-
-
-/* =========================================================
-   SUPPRESSION CONVERSATION
-========================================================= */
-
-async function deleteConversation(id) {
-
-    const conversation = conversations.find(c => c.id === id);
-
-    if (!conversation) return;
-
-    if (!confirm("Voulez-vous supprimer cette conversation ?")) {
-        return;
-    }
-
-    try {
-
-        if (!conversation.isLocal) {
-
-            await apiRequest(
-
-                `${CONVERSATIONS_ENDPOINT}/${encodeURIComponent(id)}`,
-
-                {
-
-                    method: "DELETE"
-
-                }
-
-            );
-
-        }
-
-        conversations = conversations.filter(c => c.id !== id);
-
-        if (activeConversation === id) {
-
-            activeConversation = null;
-
-            if (messages) messages.innerHTML = "";
-
-            showWelcome();
-
-        }
-
-        saveConversations();
-
-    } catch (error) {
-
-        console.error("SUPPRESSION CONVERSATION:", error);
-
-        alert(
-            "Impossible de supprimer cette conversation : " +
-            error.message
-        );
-
-    }
-
-}
-
-
-/* =========================================================
-   EXPORT CONVERSATION
-========================================================= */
-
-async function exportConversation(id) {
-
-    try {
-
-        const conversation = conversations.find(c => c.id === id);
-
-        let data;
-
-        if (conversation?.isLocal) {
-
-            data = conversation;
-
-        } else {
-
-            data = await apiRequest(
-
-                `${CONVERSATIONS_ENDPOINT}/${encodeURIComponent(id)}/export`,
-
-                {
-                    method: "GET"
-                }
-
-            );
-
-        }
-
-        const json = JSON.stringify(data, null, 2);
-
-        const blob = new Blob([json], {
-
-            type: "application/json;charset=utf-8"
-
-        });
-
-        const url = URL.createObjectURL(blob);
-
-        const link = document.createElement("a");
-
-        link.href = url;
-
-        link.download = `genius-ia-conversation-${id}.json`;
-
-        document.body.appendChild(link);
-
-        link.click();
-
-        link.remove();
-
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-    } catch (error) {
-
-        console.error("EXPORT:", error);
-
-        alert("Export impossible : " + error.message);
-
-    }
-
-}
-
-
-/* =========================================================
-   BIBLIOTHÈQUE
-========================================================= */
-
-async function showLibrary() {
-
-    await showHistory();
-
-}
-
-
-/* =========================================================
-   PROFIL : MODIFICATION
-========================================================= */
-
-function showProfileSettings() {
-
-    if (!currentUser) return;
-
-    const content = openPanel("Mon profil", `
-
-        <div class="genius-card">
-
-            <h3>Informations personnelles</h3>
-
-            <label class="genius-label">Nom complet</label>
-
-            <input
-                id="geniusProfileName"
-                class="genius-input"
-                value="${escapeHTML(currentUser.full_name || "")}"
-            >
-
-            <label class="genius-label">Pays</label>
-
-            <input
-                id="geniusProfileCountry"
-                class="genius-input"
-                value="${escapeHTML(currentUser.country || "")}"
-            >
-
-            <p>
-                Numéro : ${escapeHTML(currentUser.phone || "")}
-            </p>
-
-            <div id="geniusProfileMessage"></div>
-
-            <button
-                class="genius-button"
-                id="geniusSaveProfile"
-            >
-                Enregistrer les modifications
-            </button>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>Changer mon mot de passe</h3>
-
-            <label class="genius-label">Mot de passe actuel</label>
-
-            <input
-                type="password"
-                id="geniusCurrentPassword"
-                class="genius-input"
-                autocomplete="current-password"
-            >
-
-            <label class="genius-label">Nouveau mot de passe</label>
-
-            <input
-                type="password"
-                id="geniusNewPassword"
-                class="genius-input"
-                autocomplete="new-password"
-            >
-
-            <label class="genius-label">Confirmer le nouveau mot de passe</label>
-
-            <input
-                type="password"
-                id="geniusConfirmPassword"
-                class="genius-input"
-                autocomplete="new-password"
-            >
-
-            <div id="geniusPasswordMessage"></div>
-
-            <button
-                class="genius-button"
-                id="geniusChangePassword"
-            >
-                Modifier mon mot de passe
-            </button>
-
-        </div>
-
-    `);
-
-    content.querySelector("#geniusSaveProfile")
-        ?.addEventListener("click", saveUserProfile);
-
-    content.querySelector("#geniusChangePassword")
-        ?.addEventListener("click", changeUserPassword);
-
-}
-
-
-/* =========================================================
-   ENREGISTRER PROFIL
-========================================================= */
-
-async function saveUserProfile() {
-
-    const name = document
-        .getElementById("geniusProfileName")
-        ?.value.trim();
-
-    const country = document
-        .getElementById("geniusProfileCountry")
-        ?.value.trim();
-
-    const message = document.getElementById("geniusProfileMessage");
-
-    if (!name || !country) {
-
-        showPanelMessage(
-            message,
-            "Veuillez remplir le nom et le pays.",
-            true
-        );
-
-        return;
-
-    }
-
-    const button = document.getElementById("geniusSaveProfile");
-
-    if (!button) return;
-
-    button.disabled = true;
-
-    try {
-
-        const data = await apiRequest(UPDATE_PROFILE_ENDPOINT, {
-
-            method: "PUT",
-
-            body: JSON.stringify({
-
-                full_name: name,
-
-                country
-
-            })
-
-        });
-
-        currentUser = data.user || {
-
-            ...currentUser,
-
-            full_name: name,
-
-            country
-
-        };
-
-        localStorage.setItem(
-            USER_KEY,
-            JSON.stringify(currentUser)
-        );
-
-        updateUserProfile();
-
-        showPanelMessage(
-            message,
-            "Votre profil a été mis à jour."
-        );
-
-    } catch (error) {
-
-        showPanelMessage(message, error.message, true);
-
-    } finally {
-
-        button.disabled = false;
-
-    }
-
-}
-
-
-/* =========================================================
-   CHANGER MOT DE PASSE
-========================================================= */
-
-async function changeUserPassword() {
-
-    const current_password = document
-        .getElementById("geniusCurrentPassword")
-        ?.value;
-
-    const new_password = document
-        .getElementById("geniusNewPassword")
-        ?.value;
-
-    const confirmation = document
-        .getElementById("geniusConfirmPassword")
-        ?.value;
-
-    const message = document.getElementById("geniusPasswordMessage");
-
-    if (!current_password || !new_password || !confirmation) {
-
-        showPanelMessage(
-            message,
-            "Veuillez remplir tous les champs.",
-            true
-        );
-
-        return;
-
-    }
-
-    if (new_password.length < 8) {
-
-        showPanelMessage(
-            message,
-            "Le nouveau mot de passe doit contenir au moins 8 caractères.",
-            true
-        );
-
-        return;
-
-    }
-
-    if (new_password !== confirmation) {
-
-        showPanelMessage(
-            message,
-            "Les deux nouveaux mots de passe ne correspondent pas.",
-            true
-        );
-
-        return;
-
-    }
-
-    const button = document.getElementById("geniusChangePassword");
-
-    if (!button) return;
-
-    button.disabled = true;
-
-    try {
-
-        await apiRequest(PASSWORD_ENDPOINT, {
-
-            method: "PUT",
-
-            body: JSON.stringify({
-
-                current_password,
-
-                new_password
-
-            })
-
-        });
-
-        document.getElementById("geniusCurrentPassword").value = "";
-        document.getElementById("geniusNewPassword").value = "";
-        document.getElementById("geniusConfirmPassword").value = "";
-
-        showPanelMessage(
-            message,
-            "Votre mot de passe a été modifié."
-        );
-
-    } catch (error) {
-
-        showPanelMessage(message, error.message, true);
-
-    } finally {
-
-        button.disabled = false;
-
-    }
-
-}
-
-
-/* =========================================================
-   PARAMÈTRES
-========================================================= */
-
-function showSettings() {
-
-    const content = openPanel("Paramètres", `
-
-        <div class="genius-card">
-
-            <h3>Compte</h3>
-
-            <p>
-                Gérez vos informations personnelles et votre sécurité.
-            </p>
-
-            <button
-                class="genius-button"
-                id="geniusOpenProfile"
-            >
-                Mon profil
-            </button>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>Session</h3>
-
-            <p>
-                Déconnectez-vous de votre compte GENIUS IA.
-            </p>
-
-            <button
-                class="genius-button danger"
-                id="geniusSettingsLogout"
-            >
-                Déconnexion
-            </button>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>Application</h3>
-
-            <p>${APP_NAME} — Version ${APP_VERSION}</p>
-
-            <p>Créateur : MARUCE SOLDADO 🇬🇳</p>
-
-            <p>Le futur commence avec nous.</p>
-
-        </div>
-
-    `);
-
-    content.querySelector("#geniusOpenProfile")
-        ?.addEventListener("click", showProfileSettings);
-
-    content.querySelector("#geniusSettingsLogout")
-        ?.addEventListener("click", () => logoutButton?.click());
-
-}
-
-
-/* =========================================================
-   ADMINISTRATION
-========================================================= */
-
-function isAdmin() {
-
-    return Boolean(
-        currentUser &&
-        String(currentUser.role || "").toLowerCase() === "admin"
-    );
-
-}
-
-
-function updateAdminNavigation() {
-
-    if (!sidebar) return;
-
-    let adminButton = document.getElementById("geniusAdminButton");
-
-    if (isAdmin()) {
-
-        if (!adminButton) {
-
-            adminButton = document.createElement("button");
-
-            adminButton.id = "geniusAdminButton";
-            adminButton.className = "nav-item";
-            adminButton.textContent = "Administration";
-
-            adminButton.addEventListener("click", showAdminDashboard);
-
-            const navigation = sidebar.querySelector(".navigation");
-
-            if (navigation) {
-
-                navigation.appendChild(adminButton);
-
-            } else {
-
-                sidebar.appendChild(adminButton);
-
-            }
-
-        }
-
-    } else {
-
-        adminButton?.remove();
-
-    }
-
-}
-
-
-/* =========================================================
-   TABLEAU DE BORD ADMIN
-========================================================= */
-
-async function showAdminDashboard() {
-
-    closeSidebar();
-
-    if (!isAdmin()) {
-
-        alert("Accès réservé aux administrateurs.");
-
-        return;
-
-    }
-
-    const content = openPanel("Administration GENIUS IA", `
-
-        <div class="genius-stat-grid" id="geniusAdminStats">
-
-            <div class="genius-stat">
-                Utilisateurs
-                <strong>...</strong>
-            </div>
-
-            <div class="genius-stat">
-                Actifs
-                <strong>...</strong>
-            </div>
-
-            <div class="genius-stat">
-                Conversations
-                <strong>...</strong>
-            </div>
-
-            <div class="genius-stat">
-                Messages
-                <strong>...</strong>
-            </div>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>Gestion des utilisateurs</h3>
-
-            <input
-                id="geniusAdminSearch"
-                class="genius-input"
-                placeholder="Rechercher un utilisateur..."
-            >
-
-            <div id="geniusAdminUsers">
-                <div class="genius-empty">
-                    Chargement des utilisateurs...
-                </div>
-            </div>
-
-        </div>
-
-    `);
-
-    try {
-
-        const data = await apiRequest(ADMIN_DASHBOARD_ENDPOINT, {
-
-            method: "GET"
-
-        });
-
-        const stats = data.statistics || {};
-
-        const statsElement = content.querySelector("#geniusAdminStats");
-
-        statsElement.innerHTML = `
-
-            <div class="genius-stat">
-                Utilisateurs
-                <strong>${Number(stats.total_users || 0)}</strong>
-            </div>
-
-            <div class="genius-stat">
-                Actifs
-                <strong>${Number(stats.active_users || 0)}</strong>
-            </div>
-
-            <div class="genius-stat">
-                Conversations
-                <strong>${Number(stats.total_conversations || 0)}</strong>
-            </div>
-
-            <div class="genius-stat">
-                Messages
-                <strong>${Number(stats.total_messages || 0)}</strong>
-            </div>
-
-        `;
-
-    } catch (error) {
-
-        console.error("ADMIN DASHBOARD:", error);
-
-        alert(
-            "Impossible de charger les statistiques : " +
-            error.message
-        );
-
-    }
-
-    const search = content.querySelector("#geniusAdminSearch");
-
-    search.addEventListener("input", () => {
-
-        clearTimeout(historySearchTimer);
-
-        historySearchTimer = setTimeout(() => {
-
-            loadAdminUsers(search.value);
-
-        }, 350);
-
-    });
-
-    await loadAdminUsers("");
-
-}
-
-
-/* =========================================================
-   LISTE DES UTILISATEURS ADMIN
-========================================================= */
-
-async function loadAdminUsers(search = "") {
-
-    if (!isAdmin()) return;
-
-    const container = document.getElementById("geniusAdminUsers");
+    const container = $("#messages");
 
     if (!container) return;
 
-    try {
+    removeThinking();
 
-        const url = new URL(ADMIN_USERS_ENDPOINT);
+    const thinking = document.createElement("div");
 
-        if (search.trim()) {
+    thinking.id = "geniusThinking";
 
-            url.searchParams.set("q", search.trim());
+    thinking.className = "assistant-message";
 
-        }
+    thinking.innerHTML = `
+        <div class="message-avatar">G</div>
 
-        const data = await apiRequest(url.toString(), {
+        <div class="message-content">
+            <strong>GENIUS IA</strong>
 
-            method: "GET"
+            <p class="thinking-dots">
+                GENIUS IA réfléchit
+                <span>●</span>
+                <span>●</span>
+                <span>●</span>
+            </p>
+        </div>
+    `;
 
-        });
+    container.appendChild(thinking);
 
-        const users = Array.isArray(data.users)
-            ? data.users
-            : [];
-
-        if (users.length === 0) {
-
-            container.innerHTML = `
-                <div class="genius-empty">
-                    Aucun utilisateur trouvé.
-                </div>
-            `;
-
-            return;
-
-        }
-
-        container.innerHTML = users.map(user => {
-
-            const active = user.is_active !== false;
-
-            return `
-
-                <div class="genius-card">
-
-                    <h3>${escapeHTML(user.full_name || "Utilisateur")}</h3>
-
-                    <p>
-                        Téléphone : ${escapeHTML(user.phone || "")}
-                    </p>
-
-                    <p>
-                        Pays : ${escapeHTML(user.country || "")}
-                    </p>
-
-                    <p>
-                        Rôle : ${escapeHTML(user.role || "user")}
-                    </p>
-
-                    <p class="genius-status ${active ? "" : "off"}">
-                        ${active ? "Compte actif" : "Compte désactivé"}
-                    </p>
-
-                    <div class="genius-actions">
-
-                        <button
-                            class="genius-button ${active ? "danger" : ""}"
-                            data-user-id="${escapeHTML(user.id)}"
-                            data-status="${active ? "false" : "true"}"
-                        >
-                            ${active ? "Désactiver" : "Activer"}
-                        </button>
-
-                    </div>
-
-                </div>
-
-            `;
-
-        }).join("");
-
-        container.querySelectorAll("[data-user-id]").forEach(button => {
-
-            button.addEventListener("click", async () => {
-
-                const userId = button.dataset.userId;
-
-                const is_active = button.dataset.status === "true";
-
-                await updateUserStatus(userId, is_active);
-
-                await loadAdminUsers(search);
-
-            });
-
-        });
-
-    } catch (error) {
-
-        console.error("ADMIN USERS:", error);
-
-        container.innerHTML = `
-            <div class="genius-empty">
-                Impossible de charger les utilisateurs.
-                <br><br>
-                ${escapeHTML(error.message)}
-            </div>
-        `;
-
-    }
-
+    container.scrollTop = container.scrollHeight;
 }
 
-
-/* =========================================================
-   ACTIVER / DÉSACTIVER UTILISATEUR
-========================================================= */
-
-async function updateUserStatus(userId, is_active) {
-
-    if (!isAdmin()) {
-
-        alert("Accès refusé.");
-
-        return;
-
-    }
-
-    const action = is_active ? "activer" : "désactiver";
-
-    if (!confirm(`Voulez-vous vraiment ${action} ce compte ?`)) {
-
-        return;
-
-    }
-
-    try {
-
-        await apiRequest(
-
-            `${ADMIN_USERS_ENDPOINT}/${encodeURIComponent(userId)}/status`,
-
-            {
-
-                method: "PUT",
-
-                body: JSON.stringify({
-
-                    is_active
-
-                })
-
-            }
-
-        );
-
-    } catch (error) {
-
-        alert(
-            "Impossible de modifier ce compte : " +
-            error.message
-        );
-
-    }
-
+function removeThinking() {
+    $("#geniusThinking")?.remove();
 }
 
-
 /* =========================================================
-   SUGGESTIONS
+   ENVOI AU BACKEND
 ========================================================= */
 
-function attachSuggestionEvents() {
+async function askGeniusAI(message, conversationId) {
+    return await apiRequest(
+        "/api/chat",
+        {
+            method: "POST",
 
-    document.querySelectorAll(".suggestion").forEach(button => {
+            body: JSON.stringify({
+                message,
+                conversation_id: conversationId
+            })
+        }
+    );
+}
 
-        if (button.dataset.geniusBound === "true") return;
+/* =========================================================
+   ENVOI D'UN MESSAGE
+========================================================= */
 
-        button.dataset.geniusBound = "true";
+async function sendMessage() {
+    if (state.loading) return;
 
-        button.addEventListener("click", () => {
+    const input = $("#userInput");
 
-            const prompt = button.dataset.prompt;
+    if (!input) return;
 
-            if (!prompt || !userInput) return;
+    const message = input.value.trim();
 
-            userInput.value = prompt;
+    if (!message) return;
 
-            sendMessage();
+    if (!state.token) {
+        showNotification(
+            "Connecte-toi pour utiliser GENIUS IA.",
+            "error"
+        );
 
-        });
+        showAuthentication();
 
+        return;
+    }
+
+    let conversation = getActiveConversation();
+
+    if (!conversation) {
+        conversation = createConversation();
+    }
+
+    /*
+     * Les anciennes conversations locales ne sont pas
+     * nécessairement enregistrées sur le serveur.
+     * On crée donc une nouvelle conversation distante.
+     */
+
+    if (conversation.isLocalArchive) {
+        conversation = createConversation();
+    }
+
+    state.loading = true;
+
+    input.value = "";
+    input.disabled = true;
+
+    const sendButton = $("#sendButton");
+
+    if (sendButton) {
+        sendButton.disabled = true;
+    }
+
+    state.messages.push({
+        role: "user",
+        content: message
     });
 
+    conversation.messages = state.messages;
+
+    updateConversationTitle(conversation);
+
+    saveState();
+
+    renderMessages();
+
+    showPage("chat");
+
+    showThinking();
+
+    try {
+        const conversationId = conversation.isDraft
+            ? null
+            : conversation.id;
+
+        const data = await askGeniusAI(
+            message,
+            conversationId
+        );
+
+        removeThinking();
+
+        const answer =
+            data.reply ||
+            data.response ||
+            data.answer ||
+            data.message;
+
+        if (
+            !answer ||
+            typeof answer !== "string"
+        ) {
+            throw new Error(
+                data.error ||
+                "GENIUS IA n'a pas fourni de réponse."
+            );
+        }
+
+        const serverConversationId =
+            data.conversation_id ||
+            data.conversation?.id ||
+            data.data?.conversation_id;
+
+        if (serverConversationId) {
+            conversation.id = String(
+                serverConversationId
+            );
+
+            conversation.isDraft = false;
+
+            state.activeConversation = conversation.id;
+        }
+
+        state.messages.push({
+            role: "assistant",
+            content: answer
+        });
+
+        conversation.messages = state.messages;
+
+        updateConversationTitle(conversation);
+
+        saveState();
+
+        renderMessages();
+        renderConversationList();
+
+    } catch (error) {
+        removeThinking();
+
+        showNotification(
+            error.message,
+            "error"
+        );
+
+    } finally {
+        state.loading = false;
+
+        input.disabled = false;
+
+        if (sendButton) {
+            sendButton.disabled = false;
+        }
+
+        input.focus();
+    }
 }
 
+/* =========================================================
+   NOUVELLE CONVERSATION
+========================================================= */
+
+function newChat() {
+    if (state.loading) return;
+
+    createConversation();
+
+    showNotification(
+        "Nouvelle conversation créée."
+    );
+}
 
 /* =========================================================
    NAVIGATION
 ========================================================= */
 
-function attachNavigationEvents() {
+function showPage(page) {
+    const pages = {
+        home: $("#welcome"),
+        chat: $("#chatArea"),
+        tools: $("#toolsPage"),
+        library: $("#libraryPage"),
+        settings: $("#settingsPage"),
+        admin: $("#adminPage")
+    };
 
-    if (!sidebar) return;
+    if (page === "admin" && !isUserAdmin()) {
+        showNotification(
+            "Accès réservé aux administrateurs.",
+            "error"
+        );
 
-    const navigationButtons = sidebar.querySelectorAll(
-        ".navigation .nav-item"
+        return;
+    }
+
+    Object.entries(pages).forEach(
+        ([name, element]) => {
+            if (!element) return;
+
+            element.hidden = name !== page;
+        }
     );
 
-    navigationButtons.forEach(button => {
+    state.currentPage = page;
 
-        if (button.dataset.geniusNavigationBound === "true") return;
+    const composer = $("#composer");
 
-        button.dataset.geniusNavigationBound = "true";
+    if (composer) {
+        composer.hidden = ![
+            "home",
+            "chat"
+        ].includes(page);
+    }
 
-        button.addEventListener("click", () => {
+    const historySection = $("#historySection");
 
-            const label = button.textContent
-                .trim()
-                .toLowerCase();
+    if (historySection) {
+        historySection.hidden = page !== "history";
+    }
 
-            if (
-                label.includes("accueil") ||
-                label.includes("home")
-            ) {
-
-                closePanel();
-
-                activeConversation = null;
-
-                if (messages) messages.innerHTML = "";
-
-                saveConversations();
-
-                showWelcome();
-
-                closeSidebar();
-
-                return;
-
-            }
-
-            if (label.includes("historique")) {
-
-                showHistory();
-
-                return;
-
-            }
-
-            if (
-                label.includes("bibliothèque") ||
-                label.includes("bibliotheque")
-            ) {
-
-                showLibrary();
-
-                return;
-
-            }
-
-            if (
-                label.includes("paramètres") ||
-                label.includes("parametres") ||
-                label.includes("settings")
-            ) {
-
-                showSettings();
-
-                return;
-
-            }
-
-            if (
-                label.includes("découvrir") ||
-                label.includes("decouvrir") ||
-                label.includes("outils")
-            ) {
-
-                showTools();
-
-                return;
-
-            }
-
-        });
-
+    document.querySelectorAll(
+        ".nav-item"
+    ).forEach(button => {
+        button.classList.remove("active");
     });
 
-}
+    const activeButtons = {
+        home: "#homeButton",
+        history: "#historyButton",
+        tools: "#toolsButton",
+        library: "#libraryButton",
+        settings: "#settingsButton",
+        admin: "#adminButton"
+    };
 
+    if (activeButtons[page]) {
+        $(activeButtons[page])?.classList.add("active");
+    }
+
+    if (page === "library") {
+        renderLibrary();
+    }
+
+    if (page === "settings") {
+        loadProfile();
+    }
+
+    if (page === "history") {
+        renderConversationList();
+    }
+
+    if (page === "admin") {
+        loadAdminDashboard();
+    }
+
+    $("#sidebar")?.classList.remove("open");
+}
 
 /* =========================================================
-   DÉCOUVRIR LES OUTILS
+   BIBLIOTHÈQUE
 ========================================================= */
 
-function showTools() {
+function renderLibrary() {
+    const container = $("#libraryContent");
 
-    const content = openPanel("Découvrir les outils", `
+    if (!container) return;
 
-        <div class="genius-card">
-
-            <h3>✍️ Rédaction</h3>
-
+    if (state.conversations.length === 0) {
+        container.innerHTML = `
             <p>
-                Rédiger des textes, lettres, messages,
-                publications et documents.
+                Votre bibliothèque est vide.
+                Commencez une conversation avec GENIUS IA.
             </p>
+        `;
 
-            <button
-                class="genius-button"
-                data-prompt="Aide-moi à rédiger un texte professionnel."
-            >
-                Utiliser
-            </button>
+        return;
+    }
 
+    container.innerHTML = `
+        <div class="library-grid">
+            ${state.conversations.map(conversation => `
+                <button
+                    type="button"
+                    class="library-item"
+                    data-library-id="${escapeHTML(conversation.id)}"
+                >
+                    <strong>
+                        💬 ${escapeHTML(conversation.title)}
+                    </strong>
+
+                    <small>
+                        ${(conversation.messages || []).length}
+                        message(s)
+                    </small>
+                </button>
+            `).join("")}
         </div>
+    `;
 
-        <div class="genius-card">
-
-            <h3>🌍 Traduction</h3>
-
-            <p>
-                Traduire des textes et comprendre différentes langues.
-            </p>
-
-            <button
-                class="genius-button"
-                data-prompt="Je souhaite traduire un texte. Aide-moi."
-            >
-                Utiliser
-            </button>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>💻 Programmation</h3>
-
-            <p>
-                Comprendre, écrire et corriger du code informatique.
-            </p>
-
-            <button
-                class="genius-button"
-                data-prompt="Aide-moi à programmer et à corriger mon code."
-            >
-                Utiliser
-            </button>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>📚 Apprentissage</h3>
-
-            <p>
-                Apprendre, réviser et obtenir des explications.
-            </p>
-
-            <button
-                class="genius-button"
-                data-prompt="Je veux apprendre quelque chose de nouveau. Propose-moi une leçon."
-            >
-                Utiliser
-            </button>
-
-        </div>
-
-        <div class="genius-card">
-
-            <h3>🔎 Recherche et idées</h3>
-
-            <p>
-                Réfléchir, organiser des projets et trouver des idées.
-            </p>
-
-            <button
-                class="genius-button"
-                data-prompt="Aide-moi à développer une idée de projet."
-            >
-                Utiliser
-            </button>
-
-        </div>
-
-    `);
-
-    content.querySelectorAll("[data-prompt]").forEach(button => {
-
+    container.querySelectorAll(
+        "[data-library-id]"
+    ).forEach(button => {
         button.addEventListener("click", () => {
-
-            const prompt = button.dataset.prompt;
-
-            closePanel();
-
-            if (userInput) {
-
-                userInput.value = prompt;
-
-                userInput.focus();
-
-            }
-
+            openConversation(
+                button.dataset.libraryId
+            );
         });
-
     });
-
 }
 
+/* =========================================================
+   ADMINISTRATION
+========================================================= */
+
+function updateAdminNavigation() {
+    const existingButton = $("#adminButton");
+
+    if (!isUserAdmin()) {
+        existingButton?.remove();
+        return;
+    }
+
+    if (existingButton) return;
+
+    const navigation = $(".sidebar-nav");
+
+    if (!navigation) return;
+
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.id = "adminButton";
+    button.className = "nav-item";
+
+    button.innerHTML = `
+        <span>⚙️</span>
+        <span>Administration</span>
+    `;
+
+    button.addEventListener("click", () => {
+        showPage("admin");
+    });
+
+    navigation.appendChild(button);
+}
+
+async function loadAdminDashboard() {
+    if (!isUserAdmin()) return;
+
+    const container = $("#adminContent");
+
+    if (!container) return;
+
+    container.innerHTML = `
+        <p>Chargement de l'administration...</p>
+    `;
+
+    try {
+        const data = await apiRequest(
+            "/api/admin/dashboard"
+        );
+
+        const totalUsers =
+            data.totalUsers ??
+            data.users ??
+            0;
+
+        const totalConversations =
+            data.totalConversations ??
+            0;
+
+        const totalMessages =
+            data.totalMessages ??
+            0;
+
+        container.innerHTML = `
+            <div class="admin-stats">
+
+                <div class="settings-card">
+                    <h3>Utilisateurs</h3>
+
+                    <strong>
+                        ${escapeHTML(totalUsers)}
+                    </strong>
+                </div>
+
+                <div class="settings-card">
+                    <h3>Conversations</h3>
+
+                    <strong>
+                        ${escapeHTML(totalConversations)}
+                    </strong>
+                </div>
+
+                <div class="settings-card">
+                    <h3>Messages</h3>
+
+                    <strong>
+                        ${escapeHTML(totalMessages)}
+                    </strong>
+                </div>
+
+            </div>
+        `;
+
+    } catch (error) {
+        container.innerHTML = `
+            <p>
+                ${escapeHTML(error.message)}
+            </p>
+        `;
+    }
+}
 
 /* =========================================================
    MENU MOBILE
 ========================================================= */
 
 function toggleSidebar() {
-
-    if (!sidebar) return;
-
-    sidebar.classList.toggle("open");
-
+    $("#sidebar")?.classList.toggle("open");
 }
 
-
 /* =========================================================
-   ÉVÉNEMENTS PRINCIPAUX
+   ÉVÉNEMENTS AUTHENTIFICATION
 ========================================================= */
 
-function attachEvents() {
-
-    if (eventsAttached) return;
-
-    eventsAttached = true;
-
-    sendButton?.addEventListener("click", sendMessage);
-
-    newChatButton?.addEventListener(
+function initializeAuthEvents() {
+    $("#loginTab")?.addEventListener(
         "click",
-        createNewConversation
+        showLoginForm
     );
 
-    mobileMenu?.addEventListener(
+    $("#registerTab")?.addEventListener(
+        "click",
+        showRegisterForm
+    );
+
+    $("#loginForm")?.addEventListener(
+        "submit",
+        async event => {
+            event.preventDefault();
+
+            const phone =
+                $("#loginPhone")?.value.trim();
+
+            const password =
+                $("#loginPassword")?.value;
+
+            if (!phone || !password) {
+                showNotification(
+                    "Remplis tous les champs.",
+                    "error"
+                );
+
+                return;
+            }
+
+            try {
+                await login(phone, password);
+            } catch {
+                // L'erreur est déjà affichée.
+            }
+        }
+    );
+
+    $("#registerForm")?.addEventListener(
+        "submit",
+        async event => {
+            event.preventDefault();
+
+            const name =
+                $("#registerName")?.value.trim();
+
+            const country =
+                $("#registerCountry")?.value.trim();
+
+            const phone =
+                $("#registerPhone")?.value.trim();
+
+            const password =
+                $("#registerPassword")?.value;
+
+            if (
+                !name ||
+                !country ||
+                !phone ||
+                !password
+            ) {
+                showNotification(
+                    "Remplis tous les champs.",
+                    "error"
+                );
+
+                return;
+            }
+
+            if (password.length < 8) {
+                showNotification(
+                    "Le mot de passe doit contenir au moins 8 caractères.",
+                    "error"
+                );
+
+                return;
+            }
+
+            try {
+                await register(
+                    name,
+                    country,
+                    phone,
+                    password
+                );
+            } catch {
+                // L'erreur est déjà affichée.
+            }
+        }
+    );
+}
+
+/* =========================================================
+   ÉVÉNEMENTS CHAT
+========================================================= */
+
+function initializeChatEvents() {
+    $("#sendButton")?.addEventListener(
+        "click",
+        sendMessage
+    );
+
+    $("#userInput")?.addEventListener(
+        "keydown",
+        event => {
+            if (
+                event.key === "Enter" &&
+                !event.shiftKey
+            ) {
+                event.preventDefault();
+
+                sendMessage();
+            }
+        }
+    );
+
+    $("#newChat")?.addEventListener(
+        "click",
+        newChat
+    );
+
+    document.querySelectorAll(
+        "[data-prompt]"
+    ).forEach(button => {
+        button.addEventListener("click", () => {
+            const input = $("#userInput");
+
+            if (!input) return;
+
+            input.value =
+                button.dataset.prompt || "";
+
+            showPage("chat");
+
+            input.focus();
+        });
+    });
+}
+
+/* =========================================================
+   ÉVÉNEMENTS NAVIGATION
+========================================================= */
+
+function initializeNavigationEvents() {
+    $("#homeButton")?.addEventListener(
+        "click",
+        () => showPage("home")
+    );
+
+    $("#historyButton")?.addEventListener(
+        "click",
+        () => showPage("history")
+    );
+
+    $("#toolsButton")?.addEventListener(
+        "click",
+        () => showPage("tools")
+    );
+
+    $("#libraryButton")?.addEventListener(
+        "click",
+        () => showPage("library")
+    );
+
+    $("#settingsButton")?.addEventListener(
+        "click",
+        () => showPage("settings")
+    );
+
+    $("#profileButton")?.addEventListener(
+        "click",
+        () => showPage("settings")
+    );
+
+    $("#mobileMenu")?.addEventListener(
         "click",
         toggleSidebar
     );
 
-    historyButton?.addEventListener(
+    $("#logoutButton")?.addEventListener(
         "click",
-        showHistory
+        () => {
+            const confirmed = window.confirm(
+                "Veux-tu vraiment te déconnecter ?"
+            );
+
+            if (confirmed) {
+                logout();
+            }
+        }
     );
 
-    userInput?.addEventListener("keydown", event => {
-
-        if (event.key === "Enter" && !event.shiftKey) {
-
-            event.preventDefault();
-
-            sendMessage();
-
+    $("#historySearch")?.addEventListener(
+        "input",
+        event => {
+            filterConversationList(
+                event.target.value
+            );
         }
-
-    });
-
-    userInput?.addEventListener("input", () => {
-
-        userInput.style.height = "auto";
-
-        userInput.style.height =
-            Math.min(userInput.scrollHeight, 160) + "px";
-
-    });
-
-    document.addEventListener("click", event => {
-
-        if (
-
-            window.innerWidth <= 650 &&
-
-            sidebar?.classList.contains("open") &&
-
-            !sidebar.contains(event.target) &&
-
-            !mobileMenu?.contains(event.target)
-
-        ) {
-
-            sidebar.classList.remove("open");
-
-        }
-
-    });
-
-    attachSuggestionEvents();
-
-    attachNavigationEvents();
-
+    );
 }
 
+/* =========================================================
+   ÉVÉNEMENTS PARAMÈTRES
+========================================================= */
+
+function initializeSettingsEvents() {
+    $("#saveProfileButton")?.addEventListener(
+        "click",
+        saveProfile
+    );
+
+    $("#changePasswordButton")?.addEventListener(
+        "click",
+        changePassword
+    );
+}
+
+/* =========================================================
+   INITIALISATION DES ÉVÉNEMENTS
+========================================================= */
+
+function initializeEvents() {
+    initializeAuthEvents();
+    initializeChatEvents();
+    initializeNavigationEvents();
+    initializeSettingsEvents();
+}
+
+/* =========================================================
+   INITIALISATION GÉNÉRALE
+========================================================= */
+
+async function initializeGenius() {
+    initializeEvents();
+
+    if (state.token) {
+        showApplication();
+
+        await loadProfile();
+
+        await loadConversations();
+
+        if (state.activeConversation) {
+            await openConversation(
+                state.activeConversation
+            );
+        }
+
+    } else {
+        showAuthentication();
+    }
+
+    console.log(
+        `${APP_NAME} V${APP_VERSION} initialisé.`
+    );
+
+    console.log(
+        "Créateur officiel : MARUCE SOLDADO 🇬🇳"
+    );
+
+    console.log(
+        "Backend : V2.7.0"
+    );
+}
 
 /* =========================================================
    DÉMARRAGE
 ========================================================= */
 
-document.addEventListener("DOMContentLoaded", async () => {
-
-    injectGeniusStyles();
-
-    injectGeniusChatStyles();
-
-    if (
-
-        !authScreen ||
-
-        !mainApp ||
-
-        !loginForm ||
-
-        !registerForm
-
-    ) {
-
-        console.error(
-            "Interface d'authentification introuvable. Vérifie index.html."
-        );
-
-        return;
-
-    }
-
-    showAuthentication();
-
-    const validSession = await verifySession();
-
-    if (validSession) {
-
-        await enterApplication();
-
-    }
-
-});
-
-
-console.log(
-    `${APP_NAME} V${APP_VERSION} — Application initialisée.`
+document.addEventListener(
+    "DOMContentLoaded",
+    initializeGenius
 );
+
+/* =========================================================
+   FIN GENIUS IA V3.0.0
+   Créateur : MARUCE SOLDADO 🇬🇳
+   Le futur commence avec nous.
+========================================================= */
